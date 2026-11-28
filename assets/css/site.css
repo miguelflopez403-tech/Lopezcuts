@@ -754,3 +754,41 @@ h2.split span.gold { background: none; color: var(--gold); -webkit-text-fill-col
 
 /* Phones: less dead space between sections. */
 @media (max-width: 600px) { .band { padding-block: 52px; } }
+
+/* ---------- Dropdowns that keep the homepage short on phones ---------- */
+.step-d > summary { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.step-d > summary::-webkit-details-marker { display: none; }
+.step-d > p { margin: 10px 0 0; }
+.fold > summary { list-style: none; display: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+@media (min-width: 761px) { .step-d > summary { pointer-events: none; } }
+@media (max-width: 760px) {
+  .steps { gap: 10px; }
+  .steps li { padding: 0; border-radius: 14px; }
+  .step-d > summary { flex-direction: row; align-items: center; gap: 14px; padding: 14px 16px; cursor: pointer; }
+  .step-d > summary::after { content: '+'; margin-left: auto; flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line-ink); color: var(--gold); font: 400 1.4rem/1 var(--display); }
+  .step-d[open] > summary::after { content: '\2212'; background: var(--gold); color: #17130a; border-color: var(--gold); }
+  .step-d .step-n { width: 36px; height: 36px; font-size: 1.2rem; margin: 0; flex: none; }
+  .steps h3 { font-size: 1.35rem; }
+  .step-d > p { margin: 0; padding: 0 16px 16px 66px; }
+  .fold { margin-top: 4px; }
+  .fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; font-weight: 700; cursor: pointer; background: var(--card); color: var(--text); }
+  .band.ink .fold > summary { border-color: var(--line-ink); background: var(--ink-2); color: var(--on-ink); }
+  .fold > summary::after { content: '+'; flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; border: 1px solid currentColor; color: var(--gold-deep); font: 400 1.4rem/1 var(--display); }
+  .band.ink .fold > summary::after { color: var(--gold); }
+  .fold[open] > summary { margin-bottom: 16px; }
+  .fold[open] > summary::after { content: '\2212'; background: var(--gold); color: #17130a; border-color: var(--gold); }
+}
+
+/* ---------- Shiny Book buttons: a soft gold glint sweeps across every few seconds ---------- */
+.btn.gold { position: relative; overflow: hidden; isolation: isolate; }
+.btn.gold::after { content: ''; position: absolute; inset: -20% auto -20% -60%; width: 45%; z-index: -1; pointer-events: none; background: linear-gradient(100deg, transparent 0%, rgb(255 251 230 / 0%) 20%, rgb(255 251 230 / 75%) 50%, rgb(255 251 230 / 0%) 80%, transparent 100%); transform: skewX(-20deg); animation: glint 4.2s var(--ease) infinite; }
+#nav .btn.gold, #nextBtn { box-shadow: 0 0 0 1px rgb(242 226 168 / 45%), 0 8px 28px -6px rgb(215 178 99 / 85%), inset 0 1px 0 rgb(255 255 255 / 45%); animation: gold-glow 2.8s ease-in-out infinite; }
+#nav .btn.gold::after { animation-delay: 1.2s; }
+@keyframes glint { 0%, 55% { left: -60%; } 85%, 100% { left: 130%; } }
+@keyframes gold-glow { 0%, 100% { box-shadow: 0 0 0 1px rgb(242 226 168 / 45%), 0 8px 24px -8px rgb(215 178 99 / 70%), inset 0 1px 0 rgb(255 255 255 / 45%); } 50% { box-shadow: 0 0 0 1px rgb(242 226 168 / 70%), 0 10px 34px -4px rgb(215 178 99 / 95%), inset 0 1px 0 rgb(255 255 255 / 45%); } }
+@media (prefers-reduced-motion: reduce) { .btn.gold::after, #nav .btn.gold, #nextBtn { animation: none; } .btn.gold::after { display: none; } }
+
+/* Booking sheet: the held time from the Next opening button */
+.hold-note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; border: 1px solid rgb(215 178 99 / 45%); background: rgb(215 178 99 / 10%); margin-bottom: 14px; font-size: .92rem; line-height: 1.4; }
+.hold-note .ic { color: var(--gold-deep); margin-top: 1px; }
