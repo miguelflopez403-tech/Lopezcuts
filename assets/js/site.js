@@ -49,6 +49,8 @@
       if (el.getBoundingClientRect().top > innerHeight) { el.classList.add('pre'); el.style.transitionDelay = (i % 4) * 70 + 'ms'; io.observe(el); }
     });
   }
+  // Phones: long parts of the homepage start folded into tap-to-open dropdowns (desktop shows them open).
+  function foldForPhones() { if (matchMedia('(max-width: 760px)').matches) $$('details[data-fold]').forEach(d => { d.open = false; }); }
   // Section headlines slide up word by word as they come into view.
   function setupHeadlines() {
     if (reduced || !('IntersectionObserver' in window)) return;
@@ -241,9 +243,9 @@
   // ---------------- Reviews ----------------
   function renderReviews() {
     const withText = state.reviews.filter(r => (r.body || '').trim());
-    const list = state.showAllReviews ? withText : withText.slice(0, 6);
+    const cap = matchMedia('(max-width: 760px)').matches ? 3 : 6, list = state.showAllReviews ? withText : withText.slice(0, cap);
     const more = $('#moreReviews');
-    if (more) { more.hidden = withText.length <= 6; more.textContent = state.showAllReviews ? 'Show fewer' : 'Read more reviews'; more.onclick = () => { state.showAllReviews = !state.showAllReviews; renderReviews(); if (!state.showAllReviews) $('#reviews').scrollIntoView({ behavior: 'smooth' }); }; }
+    if (more) { more.hidden = withText.length <= cap; more.textContent = state.showAllReviews ? 'Show fewer' : 'Read more reviews'; more.onclick = () => { state.showAllReviews = !state.showAllReviews; renderReviews(); if (!state.showAllReviews) $('#reviews').scrollIntoView({ behavior: 'smooth' }); }; }
     $('#reviewList').replaceChildren(...list.map(r => h('article', { class: 'review', 'data-reveal': '' },
       h('span', { class: 'stars', 'aria-label': `${r.rating} out of 5 stars` }, '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating)),
       h('q', {}, r.body),
@@ -393,18 +395,18 @@
   function openBooking(opts = {}) {
     if (!state.services.length) { toast('Loading services, try again in a second'); return; }
     const mains = state.services.filter(s => !s.is_addon && s.bookable && s.active);
-    // People who booked from this phone before start on the returning option; everyone else on first time.
-    const pick = B.form.phone ? mains.find(s => !s.first_visit_only && !/hometown/i.test(s.name)) : mains.find(s => s.first_visit_only);
+    // Nobody gets a service picked for them: the client chooses (unless a button names one, like Hometown or Book this again).
     if (opts.serviceId) { B.serviceId = opts.serviceId; B.slot = null; }
-    B.serviceId = B.serviceId || (pick || mains[0])?.id;
+    if (B.serviceId && !mains.some(s => s.id === B.serviceId)) B.serviceId = null;
     B.staffId = B.staffId || state.staff[0]?.id;
     B.error = ''; B.result = null; B.step = 0; B.picking = false; B.ref = readRef() || B.ref;
     if (opts.addons) B.addons = new Set(opts.addons.filter(id => addonList().some(a => a.id === id)));
     if (opts.note != null) B.form.note = opts.note;
     if (opts.ref) B.ref = opts.ref;
-    if (opts.day && opts.slot) { B.day = opts.day; B.slot = opts.slot; }
+    // "Next opening" button: hold that day and time while the client picks a service.
+    B.hold = opts.day && opts.slot ? { day: opts.day, slot: opts.slot } : null;
+    if (B.hold) { B.day = B.hold.day; B.slot = B.hold.slot; }
     sheet.showModal(); render();
-    if (opts.day && opts.slot) go(1);
   }
   $$('[data-book]').forEach(b => b.addEventListener('click', e => { if (b.id === 'homeBook' && !b.dataset.svc) return; if ('home' in b.dataset && !b.dataset.svc) { e.preventDefault(); document.getElementById('book')?.scrollIntoView({ behavior: 'smooth' }); return; } e.preventDefault(); openBooking(b.dataset.slot ? { day: b.dataset.day, slot: b.dataset.slot } : b.dataset.svc ? { serviceId: b.dataset.svc } : {}); }));
   $('#sheetClose').addEventListener('click', () => sheet.close());
@@ -428,7 +430,8 @@
     paintFoot();
   }
   function paintFoot() {
-    const s = svc(); if (!s) return;
+    const s = svc();
+    if (!s) { $('#footSum').replaceChildren(h('b', {}, 'Pick a service'), h('br'), B.hold ? `${T.dayLabel(B.hold.day, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(B.hold.slot)} is held for you` : 'Then choose a day and time'); nextBtn.textContent = 'Continue'; nextBtn.disabled = true; return; }
     const base = s.new_client_price != null ? `${money(s.new_client_price + addonsPrice())} first visit · ${money(+s.price + addonsPrice())} after` : money(+s.price + addonsPrice());
     const when = B.slot ? `${T.dayLabel(B.day, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(B.slot)}` : `${duration()} min`;
     $('#footSum').replaceChildren(h('b', {}, s.name + (B.addons.size ? ' + ' + addonList().filter(a => B.addons.has(a.id)).map(a => a.name).join(' + ') : '')), h('br'), `${when} · ${base}`);
@@ -441,13 +444,14 @@
     const adds = addonList();
     return [
       B.ref ? h('div', { class: 'ref-box', style: 'margin-bottom:12px' }, h('div', { class: 'ref-row' }, h('img', { src: B.ref.url, alt: '' }), h('div', {}, h('b', {}, 'Reference added'), h('span', { class: 'muted small' }, `${B.ref.cat || 'Your pick'}. You can change it on the last step.`)))) : null,
+      B.hold ? h('div', { class: 'hold-note' }, icon('clock'), h('span', {}, h('b', {}, `${T.dayLabel(B.hold.day, { weekday: 'long', month: 'short', day: 'numeric' })} at ${T.time(B.hold.slot)}`), ' is saved for you. Pick your service to keep going.')) : null,
       h('p', { class: 'opt-label' }, 'Service'),
-      h('div', { class: 'svc-list', role: 'radiogroup', 'aria-label': 'Service' }, mains.map(s => h('button', { class: 'svc', type: 'button', role: 'radio', 'aria-checked': String(B.serviceId === s.id), onclick: () => { B.serviceId = s.id; B.slot = null; render(); } },
+      h('div', { class: 'svc-list', role: 'radiogroup', 'aria-label': 'Service' }, mains.map(s => h('button', { class: 'svc', type: 'button', role: 'radio', 'aria-checked': String(B.serviceId === s.id), onclick: () => { B.serviceId = s.id; B.slot = B.hold ? B.hold.slot : null; render(); } },
         h('span', { class: 'box' }, icon('check')),
         h('span', { class: 'grow' }, h('span', { class: 'nm' }, s.name), h('span', { class: 'ds' }, s.description)),
         h('span', { class: 'pr' }, s.new_client_price != null ? [money(s.new_client_price), h('small', {}, `first visit · ${money(s.price)} after`)] : money(s.price))))),
       adds.length ? h('p', { class: 'opt-label' }, 'Add-ons (optional)') : null,
-      adds.length ? h('div', { class: 'svc-list' }, adds.map(a => h('button', { class: 'svc multi', type: 'button', 'aria-pressed': String(B.addons.has(a.id)), onclick: () => { B.addons.has(a.id) ? B.addons.delete(a.id) : B.addons.add(a.id); B.slot = null; render(); } },
+      adds.length ? h('div', { class: 'svc-list' }, adds.map(a => h('button', { class: 'svc multi', type: 'button', 'aria-pressed': String(B.addons.has(a.id)), onclick: () => { B.addons.has(a.id) ? B.addons.delete(a.id) : B.addons.add(a.id); B.slot = B.hold ? B.hold.slot : null; render(); } },
         h('span', { class: 'box' }, icon('check')),
         h('span', { class: 'grow' }, h('span', { class: 'nm' }, a.name), h('span', { class: 'ds' }, a.description)),
         h('span', { class: 'pr' }, '+' + money(a.price))))) : null,
@@ -545,7 +549,7 @@
     ];
   }
   async function next() {
-    if (B.step === 0) return go(1);
+    if (B.step === 0) { if (!svc()) return; if (B.hold) B.day = B.hold.day; return go(1); }
     if (B.step === 1) { if (B.slot) go(2); return; }
     if (B.step === 2) {
       const f = B.form;
@@ -840,7 +844,7 @@
       // Homepage shows only the picked photos; everything else lives on /portfolio.
       Object.assign(state, { settings, services, staff, reviews, portfolioAll: portfolio.filter(p => p.image_url), portfolio: portfolio.filter(p => p.on_homepage !== false) });
       if (settings?.timezone) T.tz = settings.timezone;
-      renderGallery(); renderReviews(); renderPrices(); nextOpening(); setupReveal(); setupHeadlines(); showMyBooking(); checkHash();
+      renderGallery(); renderReviews(); renderPrices(); nextOpening(); foldForPhones(); setupReveal(); setupHeadlines(); showMyBooking(); checkHash();
     } catch (e) {
       console.error(e);
       $('#nextWhen').textContent = 'DM to book'; $('#nextSub').textContent = '@lopezcuts.dmv on Instagram';
