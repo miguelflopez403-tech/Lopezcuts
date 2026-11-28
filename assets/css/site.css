@@ -718,3 +718,39 @@ html.intro-on { overflow: hidden; }
 .notice > span { display: block; }
 .notice > span + span { margin-top: 4px; }
 #hometown { scroll-margin-top: 96px; }
+
+/* ---------- Phone menu (assets/js/menu.js), styled like the owner side's More list ---------- */
+.menu-btn { display: none; flex: none; width: 42px; height: 42px; border-radius: 999px; border: 1px solid var(--line-ink); background: rgb(255 255 255 / 4%); color: var(--on-ink); place-items: center; cursor: pointer; padding: 0; }
+.menu-btn .ic { width: 22px; height: 22px; }
+.menu-btn[aria-expanded="true"] { border-color: var(--gold); color: var(--gold); }
+.menu-panel { position: absolute; left: 0; right: 0; top: 100%; background: rgb(8 8 7 / 98%); border-bottom: 1px solid var(--line-ink); box-shadow: 0 24px 40px -12px rgb(0 0 0 / 70%); max-height: calc(100dvh - 72px - env(safe-area-inset-top, 0px)); overflow-y: auto; overscroll-behavior: contain; animation: menu-in .22s var(--ease); }
+.menu-panel[hidden] { display: none; }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.menu-list { display: grid; gap: 6px; padding-block: 12px 16px; }
+.menu-item { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--line-ink); border-radius: 12px; background: var(--ink-2); color: var(--on-ink); text-decoration: none; font: 600 1rem/1.2 var(--body); }
+.menu-item:active { background: var(--ink-3); }
+.menu-item[aria-current="page"] { border-color: var(--gold); }
+.menu-item > .ic { width: 18px; height: 18px; color: var(--on-ink-muted); }
+.menu-ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: rgb(215 178 99 / 12%); color: var(--gold); flex: none; }
+.menu-ic .ic { width: 19px; height: 19px; }
+.menu-t { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.menu-t small { font: 500 .8rem/1.2 var(--body); color: var(--on-ink-muted); }
+.menu-foot { display: grid; gap: 12px; margin-top: 6px; }
+.menu-foot .btn { padding-block: 1em; font-size: 1rem; }
+.menu-ig { display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: var(--on-ink-muted); text-decoration: none; font-weight: 600; padding: 6px; }
+@media (max-width: 960px) { .menu-btn { display: grid; } }
+@media (max-width: 480px) {
+  /* Phones: My appointment lives in the menu, so the header is logo + Book now + Menu. */
+  #nav .nav-row .btn.ghost { display: none; }
+  .nav-row { gap: 10px; }
+}
+@media (max-width: 960px) { html.menu-open { overflow: hidden; } }
+
+/* Headline gold words: while a headline slides in word by word, the gold word is plain rich
+   gold; site.js puts the foil back once the slide ends. Browsers paint nothing when the foil
+   sits on a parent of moving words, which hid "trust." and "works." on phones. */
+h2.split span.gold { background: none; color: var(--gold); -webkit-text-fill-color: currentColor; }
+.band:not(.ink):not(.gold-band) h2.split span.gold { color: var(--gold-deep); }
+
+/* Phones: less dead space between sections. */
+@media (max-width: 600px) { .band { padding-block: 52px; } }
