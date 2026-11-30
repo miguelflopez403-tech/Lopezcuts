@@ -749,11 +749,12 @@ html.intro-on { overflow: hidden; }
 }
 @media (max-width: 960px) { html.menu-open { overflow: hidden; } }
 
-/* Headline gold words: while a headline slides in word by word, the gold word is plain rich
-   gold; site.js puts the foil back once the slide ends. Browsers paint nothing when the foil
-   sits on a parent of moving words, which hid "trust." and "works." on phones. */
-h2.split span.gold { background: none; color: var(--gold); -webkit-text-fill-color: currentColor; }
-.band:not(.ink):not(.gold-band) h2.split span.gold { color: var(--gold-deep); }
+/* Headline gold words: while a headline slides in word by word, the foil sits on each moving
+   word itself (never on the parent), so the gold looks the same from the first frame to the last.
+   The parent's foil used to paint as a solid gold box on light sections ("trust.", "know."). */
+h2.split span.gold, .band:not(.ink):not(.gold-band) h2.split span.gold { background: none; color: inherit; -webkit-text-fill-color: currentColor; }
+h2.split span.gold .w > span { background: var(--gold-foil); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+.band:not(.ink):not(.gold-band) h2.split span.gold .w > span { background-image: var(--gold-foil-deep); }
 
 /* Phones: less dead space between sections. */
 @media (max-width: 600px) { .band { padding-block: 52px; } }
@@ -798,3 +799,8 @@ h2.split span.gold { background: none; color: var(--gold); -webkit-text-fill-col
 .away-note { display: flex; gap: 8px; align-items: center; margin: -2px 0 10px; font-size: .9rem; color: var(--muted); }
 .away-note b { font-weight: 700; }
 .away-note .ic { color: var(--gold-deep); width: 16px; height: 16px; flex: none; }
+
+/* Phones: bigger tap areas without changing the look. */
+.copy { position: relative; }
+.copy::after { content: ''; position: absolute; inset: -7px; }
+.hero-links > a, .hero-links > button { padding-block: 10px; margin-block: -10px; }
