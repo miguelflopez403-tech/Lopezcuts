@@ -66,9 +66,7 @@
   // Section headlines slide up word by word as they come into view.
   function setupHeadlines() {
     if (reduced || !('IntersectionObserver' in window)) return;
-    const io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; const h2 = e.target; h2.classList.add('go'); io.unobserve(h2);
-      // Once the words land, drop the split styling so gold words get their foil back.
-      setTimeout(() => h2.classList.remove('split', 'go'), 750 + 70 * h2.querySelectorAll('.w').length); }), { rootMargin: '0px 0px -10% 0px' });
+    const io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; const h2 = e.target; h2.classList.add('go'); io.unobserve(h2); }), { rootMargin: '0px 0px -10% 0px' });
     $$('main section h2').forEach(h2 => {
       if (h2.closest('.hero') || h2.getBoundingClientRect().top < innerHeight) return;
       let n = 0; const walk = node => [...node.childNodes].forEach(c => {
