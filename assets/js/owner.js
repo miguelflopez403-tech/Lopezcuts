@@ -215,6 +215,7 @@
     services: () => LC.list('services', { order: 'sort' }),
     working_hours: () => LC.list('working_hours'),
     time_off: () => LC.list('time_off', { order: 'starts_at' }),
+    special_hours: () => LC.list('special_hours', { gte: { day: T.addDays(T.today(), -30) }, order: 'day' }).catch(() => []),
     clients: () => LC.list('clients', { order: 'full_name' }),
     client_stats: () => LC.list('client_stats').catch(() => []),
     client_notes: () => LC.list('client_notes', { order: 'created_at', asc: false }),
@@ -237,6 +238,7 @@
     const res = await Promise.all(tables.map(t => Promise.resolve().then(LOADERS[t]).catch(e => { console.warn(t, e); return D[t] || []; })));
     tables.forEach((t, i) => { D[t] = res[i]; });
     if (S().timezone) T.tz = S().timezone;
+    T.setSpecial(D.special_hours || []);
     index();
   }
   function index() {
@@ -286,8 +288,9 @@
     const c = client(a.client_id); const day = T.day(a.starts_at);
     const when = day === T.today() ? 'today' : day === T.addDays(T.today(), 1) ? 'tomorrow' : 'on ' + T.date(a.starts_at, { weekday: 'long', month: 'short', day: 'numeric' });
     const hello = T.minutes(new Date()) < 720 ? 'Good morning' : 'Hey';
-    const addr = S().address;
-    return `${hello} ${firstName(c.full_name)}! Confirming your Lopezcuts appointment ${when} at ${T.time(a.starts_at)} (${svcName(a)}, ${money(a.price)}).`
+    const sp = (D.special_hours || []).find(x => x.staff_id === a.staff_id && x.day === day);
+    const addr = sp ? sp.address : S().address;
+    return `${hello} ${firstName(c.full_name)}! Confirming your Lopezcuts appointment ${when} at ${T.time(a.starts_at)}${T.zoneTag(day) ? ' ' + T.zoneTag(day) : ''} (${svcName(a)}, ${money(a.price)}).`
       + (addr ? `\nAddress: ${addr}\nMap: https://maps.google.com/?q=${encodeURIComponent(addr)}` : '')
       + `\nTap to confirm or cancel: ${manageUrl(a.manage_token)}\nSee you soon! - Miguel`;
   }
@@ -839,7 +842,7 @@
     const mine = a => isAdmin() || a.staff_id === ME.staff_id;
     const appts = D.appointments.filter(a => a.status !== 'cancelled' && mine(a));
     const byDay = new Map(); appts.forEach(a => { const d = T.day(a.starts_at); (byDay.get(d) || byDay.set(d, []).get(d)).push(a); });
-    const workDays = new Set(D.working_hours.filter(w => isAdmin() || w.staff_id === ME.staff_id).map(w => w.weekday));
+    const schedStaff = D.staff.filter(s => isAdmin() || s.id === ME.staff_id).map(s => s.id);
     const off = d => D.time_off.some(t => T.day(t.starts_at) <= d && T.day(new Date(+new Date(t.ends_at) - 1)) >= d);
     const first = UI.schedPast ? T.addDays(today, -14) : today;
     const lastBooked = [...byDay.keys()].sort().at(-1) || today;
@@ -848,7 +851,7 @@
     const days = [];
     for (let d = first; d <= last; d = T.addDays(d, 1)) {
       const list = (byDay.get(d) || []).sort(by('starts_at'));
-      const working = workDays.has(T.weekday(d)) && !off(d);
+      const working = dayHours(d, schedStaff).length > 0 && !off(d);
       if (list.length || (working && d >= today)) days.push({ d, list, working });
     }
     const wk = T.addDays(today, 6); const weekList = appts.filter(a => { const d = T.day(a.starts_at); return d >= today && d <= wk; });
@@ -878,7 +881,7 @@
       const live = list.filter(a => a.status !== 'no_show');
       return h('section', { class: 'sched-day' + (isToday ? ' today' : '') + (d < today ? ' past' : ''), id: 'day-' + d },
         h('div', { class: 'sched-h' },
-          h('div', {}, h('div', { class: 'sd-name' }, label), h('div', { class: 'sd-date' }, T.dayLabel(d, { month: 'long', day: 'numeric' }))),
+          h('div', {}, h('div', { class: 'sd-name' }, label), h('div', { class: 'sd-date' }, T.dayLabel(d, { month: 'long', day: 'numeric' }) + (T.placeOfDay(d) ? ' · ' + T.placeOfDay(d) : '') + (T.zoneTag(d) ? ' · ' + T.zoneTag(d) : ''))),
           h('div', { class: 'sd-tot' }, h('span', {}, live.length ? `${live.length} client${live.length === 1 ? '' : 's'}` : 'No bookings'), isAdmin() ? h('b', {}, money(est(live))) : null, isAdmin() ? h('small', {}, d < today ? 'income' : 'est. income') : null),
           working && d >= today && oStaff ? openBox(d) : null),
         list.length ? h('div', { class: 'sched-list' }, list.map(a => {
@@ -900,7 +903,7 @@
   const OPEN = { sig: '', at: 0, days: new Map() };
   function openTimes(staff, day, dur, lastMinute) {
     if (!staff) return Promise.resolve(null);
-    const sig = [staff.id, dur, D.appointments.filter(a => a.staff_id === staff.id).map(a => a.id + a.status + a.starts_at + a.ends_at).join(), D.time_off.map(o => o.id + o.starts_at + o.ends_at).join(), D.working_hours.map(w => w.weekday + w.start_time + w.end_time).join(), JSON.stringify(S())].join('|');
+    const sig = [staff.id, dur, D.appointments.filter(a => a.staff_id === staff.id).map(a => a.id + a.status + a.starts_at + a.ends_at).join(), D.time_off.map(o => o.id + o.starts_at + o.ends_at).join(), D.working_hours.map(w => w.weekday + w.start_time + w.end_time).join(), (D.special_hours || []).map(x => x.day + x.start_time + x.end_time + x.timezone).join(), JSON.stringify(S())].join('|');
     if (sig !== OPEN.sig || Date.now() - OPEN.at > 12e4) { OPEN.sig = sig; OPEN.at = Date.now(); OPEN.days.clear(); }
     const key = day + (lastMinute ? '*' : '');
     if (!OPEN.days.has(key)) {
@@ -918,7 +921,7 @@
     const days = Array.from({ length: n }, (_, i) => T.addDays(start, i));
     const staffShown = isAdmin() ? (UI.calStaff === 'all' ? D.staff.filter(s => s.active) : D.staff.filter(s => s.id === UI.calStaff)) : D.staff.filter(s => s.id === ME.staff_id);
     const sIds = new Set(staffShown.map(s => s.id));
-    const hours = D.working_hours.filter(w => sIds.has(w.staff_id));
+    const hours = days.flatMap(d => dayHours(d, [...sIds]));
     const appts = D.appointments.filter(a => days.includes(T.day(a.starts_at)) && a.status !== 'cancelled' && (sIds.has(a.staff_id) || !isAdmin()));
     // Start the grid an hour before the earliest open hour or booking (9 AM if there are none),
     // so the day opens near the first appointments instead of early morning.
@@ -933,7 +936,7 @@
     const grid = h('div', { class: 'cal-grid' + (one ? ' one' : ''), style: `grid-template-columns: 54px repeat(${n}, minmax(0, 1fr))` });
     grid.append(h('div', { class: 'cal-head' }, h('div', {}), days.map(d => {
       const cnt = appts.filter(a => T.day(a.starts_at) === d && a.status !== 'no_show').length;
-      return h('div', { class: d === T.today() ? 'today' : '' }, h('div', { class: 'dw' }, T.dayLabel(d, { weekday: 'short' })), h('div', { class: 'dn' }, T.dayLabel(d, { day: 'numeric' })), h('div', { class: 'cnt' }, cnt ? `${cnt} booked` : ' '));
+      return h('div', { class: d === T.today() ? 'today' : '' }, h('div', { class: 'dw' }, T.dayLabel(d, { weekday: 'short' }) + (T.zoneTag(d) ? ' · ' + T.zoneTag(d) : '')), h('div', { class: 'dn' }, T.dayLabel(d, { day: 'numeric' })), h('div', { class: 'cnt' }, cnt ? `${cnt} booked` : ' '));
     })));
     const times = h('div', { class: 'cal-times', style: `height:${H}px` });
     for (let m = lo; m < hi; m += 60) times.append(h('span', { style: `top:${(m - lo) * ppm}px` }, m === lo ? '' : T.fmtHm(T.hm(m)).replace(':00', '')));
@@ -941,7 +944,7 @@
     const nowMin = T.minutes(new Date());
     days.forEach(d => {
       const col = h('div', { class: 'cal-col', style: `height:${H}px`, title: 'Click an open spot to book' });
-      hours.filter(w => w.weekday === T.weekday(d)).forEach(w => col.append(h('div', { class: 'open', style: `top:${(toMin(w.start_time) - lo) * ppm}px;height:${(toMin(w.end_time) - toMin(w.start_time)) * ppm}px` })));
+      dayHours(d, [...sIds]).forEach(w => col.append(h('div', { class: 'open', style: `top:${(toMin(w.start_time) - lo) * ppm}px;height:${(toMin(w.end_time) - toMin(w.start_time)) * ppm}px` })));
       for (let m = lo + 30; m < hi; m += 30) col.append(h('div', { class: 'hr' + (m % 60 ? ' half' : ''), style: `top:${(m - lo) * ppm}px` }));
       D.time_off.filter(o => sIds.has(o.staff_id)).forEach(o => {
         const ds = +T.zoned(d, '00:00'), de = +T.zoned(T.addDays(d, 1), '00:00'); const os = +new Date(o.starts_at), oe = +new Date(o.ends_at);
@@ -984,6 +987,15 @@
     ];
   }
   const toMin = t => { const [a, b] = String(t).split(':').map(Number); return a * 60 + (b || 0); };
+  // Hours for one date: a special day (like a Virginia day over break) replaces that barber's weekly hours.
+  function dayHours(d, staffIds) {
+    const out = [];
+    staffIds.forEach(id => {
+      const sp = (D.special_hours || []).filter(x => x.staff_id === id && x.day === d);
+      out.push(...(sp.length ? sp : D.working_hours.filter(w => w.staff_id === id && w.weekday === T.weekday(d))));
+    });
+    return out;
+  }
 
   function openTimeOff(o) {
     const staffChoices = isAdmin() ? D.staff.filter(s => s.active) : D.staff.filter(s => s.id === ME.staff_id);
@@ -1586,6 +1598,34 @@
       h('div', { class: 'tbl-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Description', 'Price', 'First visit', 'Minutes', 'New clients only', 'Add-on', 'Online', 'Active', ''].map(t => h('th', {}, t)))), h('tbody', {}, rows.map(row)))),
       h('button', { class: 'btn', type: 'button', style: 'justify-self:start', onclick: async () => { await run(() => LC.insert('services', { name: 'New service', description: '', is_addon: false, duration_min: 30, price: 0, new_client_price: null, bookable: false, active: true, sort: rows.length * 10 }), 'Added. Fill it in and save.'); refresh(['services']); } }, icon('plus'), 'Add service'));
   }
+  const ZONES = [['America/Denver', 'Utah (Mountain time)'], ['America/New_York', 'Virginia / DC (Eastern time)'], ['America/Chicago', 'Central time'], ['America/Phoenix', 'Arizona'], ['America/Los_Angeles', 'Pacific time']];
+  function openSpecialDay(x) {
+    const staffChoices = isAdmin() ? D.staff.filter(s => s.active) : D.staff.filter(s => s.id === ME.staff_id);
+    const last = (D.special_hours || []).filter(y => !x || y.id !== x.id).sort(by('day')).at(-1);
+    const base = x || last || {};
+    const sSel = h('select', { id: 'spStaff' }, staffChoices.map(s => h('option', { value: s.id, selected: (x ? x.staff_id : ME.staff_id) === s.id ? true : null }, s.display_name)));
+    const day = h('input', { id: 'spDay', type: 'date', value: x ? x.day : (last ? T.addDays(last.day, 1) : T.today()) });
+    const a = h('input', { id: 'spA', type: 'time', value: (base.start_time || '13:00').slice(0, 5) });
+    const b = h('input', { id: 'spB', type: 'time', value: (base.end_time || '17:00').slice(0, 5) });
+    const tz = h('select', { id: 'spTz' }, ZONES.map(([v, l]) => h('option', { value: v, selected: v === (base.timezone || S().timezone) ? true : null }, l)));
+    const place = h('input', { id: 'spPlace', placeholder: 'e.g. Herndon, VA', maxlength: '80', value: base.place || '' });
+    const addr = h('input', { id: 'spAddr', placeholder: 'Only goes in your morning text', maxlength: '200', value: base.address || '' });
+    const mains = D.services.filter(v => v.active && v.bookable && !v.is_addon);
+    const picked = new Set(base.service_ids || []);
+    const svcChecks = mains.map(v => ({ v, box: h('input', { type: 'checkbox', checked: picked.has(v.id) ? true : null }) }));
+    const save = h('button', { class: 'btn gold', type: 'button', onclick: async () => {
+      if (!day.value) { toast('Pick a day.'); return; }
+      if (b.value <= a.value) { toast('Closing time must be after opening time.'); return; }
+      const ids = svcChecks.filter(c => c.box.checked).map(c => c.v.id);
+      const row = { staff_id: sSel.value, day: day.value, start_time: a.value + ':00', end_time: b.value + ':00', timezone: tz.value, place: place.value.trim(), address: addr.value.trim(), service_ids: ids.length ? ids : null };
+      await run(() => x ? LC.update('special_hours', x.id, row) : LC.insert('special_hours', row), 'Special day saved'); modalEl.close(); refresh(['special_hours']);
+    } }, x ? 'Save' : 'Add day');
+    modal(x ? 'Special day' : 'Add a special day', [h('p', { class: 'hint' }, 'These hours replace your weekly hours for this one date. Clients see the times in the zone you pick, with the town below.'),
+      staffChoices.length > 1 ? field('Barber', sSel) : null, field('Day', day), h('div', { class: 'row' }, field('Opens', a), field('Closes', b)), field('Time zone', tz),
+      field('Town clients see', place), field('Address for the morning text', addr, 'Private. Leave empty to text it yourself.'),
+      h('div', { class: 'f' }, 'Who can book it', svcChecks.map(c => h('label', { class: 'toggle' }, c.box, h('span', { class: 'small' }, c.v.name))), h('span', { class: 'hint' }, 'Tick the services allowed that day. None ticked = any service.')),
+      h('div', { class: 'row' }, save, x ? armBtn('Remove', async () => { await run(() => LC.remove('special_hours', x.id), 'Removed'); modalEl.close(); refresh(['special_hours']); }, 'btn danger') : null)]);
+  }
   function setHours() {
     const choices = isAdmin() ? D.staff.filter(s => s.active) : D.staff.filter(s => s.id === ME.staff_id);
     if (!choices.length) return h('div', { class: 'empty' }, 'Your login isn\'t linked to a chair yet. Ask the owner to link it under Team & access.');
@@ -1610,11 +1650,15 @@
       refresh(['working_hours']);
     };
     const offs = D.time_off.filter(o => o.staff_id === sid && +new Date(o.ends_at) > Date.now()).sort(by('starts_at'));
+    const sps = (D.special_hours || []).filter(x => x.staff_id === sid && x.day >= T.today()).sort(by('day'));
     return h('div', { class: 'grid2' },
       h('section', { class: 'card' }, h('div', { class: 'card-h' }, h('h2', {}, 'Weekly hours'), choices.length > 1 ? h('select', { class: 'inp', style: 'width:auto', onchange: e => { UI.hoursStaff = e.target.value; render(); } }, choices.map(s => h('option', { value: s.id, selected: s.id === sid }, s.display_name))) : null),
         rowsEls.map(r => r.el), h('button', { class: 'btn gold', type: 'button', style: 'margin-top:12px', onclick: save }, 'Save hours')),
       h('section', { class: 'card' }, h('div', { class: 'card-h' }, h('h2', {}, 'Time off'), h('button', { class: 'btn sm', type: 'button', onclick: () => openTimeOff() }, icon('plus'), 'Block time')),
-        offs.length ? h('div', { class: 'list' }, offs.map(o => h('div', { class: 'li' }, h('div', { class: 'main' }, h('div', { class: 't' }, o.reason || 'Time off'), h('div', { class: 's' }, `${T.date(o.starts_at)} ${T.time(o.starts_at)} → ${T.date(o.ends_at)} ${T.time(o.ends_at)}`)), h('button', { class: 'btn sm', type: 'button', onclick: () => openTimeOff(o) }, 'Edit')))) : h('div', { class: 'empty' }, 'No upcoming time off.')));
+        offs.length ? h('div', { class: 'list' }, offs.map(o => h('div', { class: 'li' }, h('div', { class: 'main' }, h('div', { class: 't' }, o.reason || 'Time off'), h('div', { class: 's' }, `${T.date(o.starts_at)} ${T.time(o.starts_at)} → ${T.date(o.ends_at)} ${T.time(o.ends_at)}`)), h('button', { class: 'btn sm', type: 'button', onclick: () => openTimeOff(o) }, 'Edit')))) : h('div', { class: 'empty' }, 'No upcoming time off.')),
+      h('section', { class: 'card' }, h('div', { class: 'card-h' }, h('h2', {}, 'Special days'), h('button', { class: 'btn sm', type: 'button', onclick: () => openSpecialDay() }, icon('plus'), 'Add day')),
+        h('p', { class: 'hint' }, 'One-off hours that replace your weekly hours for a date, like cutting back home over break.'),
+        sps.length ? h('div', { class: 'list' }, sps.map(x => h('div', { class: 'li' }, h('div', { class: 'main' }, h('div', { class: 't' }, T.dayLabel(x.day, { weekday: 'short', month: 'short', day: 'numeric' }) + (x.place ? ' · ' + x.place : '')), h('div', { class: 's' }, `${T.fmtHm(x.start_time.slice(0, 5))} – ${T.fmtHm(x.end_time.slice(0, 5))}${T.zoneTag(x.day) ? ' ' + T.zoneTag(x.day) : ''}${x.service_ids?.length ? ' · ' + x.service_ids.map(id => D.svc.get(id)?.name).filter(Boolean).join(', ') + ' only' : ''}`)), h('button', { class: 'btn sm', type: 'button', onclick: () => openSpecialDay(x) }, 'Edit')))) : h('div', { class: 'empty' }, 'No special days coming up.')));
   }
   function setTeam() {
     const em = h('input', { id: 'invEmail', type: 'email', placeholder: 'name@example.com' }), nm = h('input', { id: 'invName', placeholder: 'Full name' });

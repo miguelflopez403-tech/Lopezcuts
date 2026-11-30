@@ -157,7 +157,8 @@ Deno.serve(async (req) => {
     sb.from('clients').select('full_name, email').eq('id', a.client_id).maybeSingle(),
     sb.from('services').select('name').eq('id', a.service_id).maybeSingle(),
   ]);
-  const fmt = (t: string) => new Date(t).toLocaleString('en-US', { timeZone: st?.timezone || 'America/Denver', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const spNow = await specialFor(sb, a.staff_id, a.starts_at, st).catch(() => ({ tz: st?.timezone || 'America/Denver', place: '', tag: '' }));
+  const fmt = (t: string) => new Date(t).toLocaleString('en-US', { timeZone: spNow.tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + spNow.tag;
   const when = fmt(a.starts_at);
   const byClient = a.cancelled_by === 'client';
   const name = c?.full_name || 'A client';
@@ -230,6 +231,17 @@ async function sendEmail(to: string | null | undefined, msg: Record<string, stri
 
 // Confirmation / change / cancellation email to the client. Needs EMAIL_FROM on a domain
 // verified in Resend: the shared onboarding@resend.dev sender can't deliver to clients.
+// A special day (like a Virginia day over winter break) has its own time zone and town.
+const TZ_SHORT: Record<string, string> = { 'America/New_York': 'ET', 'America/Chicago': 'CT', 'America/Denver': 'MT', 'America/Phoenix': 'MST', 'America/Los_Angeles': 'PT' };
+async function specialFor(sb: any, staffId: string, at: string, st: any): Promise<{ tz: string; place: string; tag: string }> {
+  const shop = st?.timezone || 'America/Denver';
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: shop, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+  const { data } = await sb.from('special_hours').select('timezone, place').eq('staff_id', staffId).eq('day', `${p.year}-${p.month}-${p.day}`).order('start_time').limit(1);
+  const sp = data && data[0];
+  const tz = sp?.timezone || shop;
+  return { tz, place: sp?.place || '', tag: tz === shop ? '' : ' ' + (TZ_SHORT[tz] || '') };
+}
+
 async function sendClientEmail(kind: string, a: any, c: any, service: string, st: any, oldWhen: string) {
   const key = env('RESEND_API_KEY'); const from = env('EMAIL_FROM');
   if (!key) return 'no RESEND_API_KEY secret';
@@ -237,10 +249,11 @@ async function sendClientEmail(kind: string, a: any, c: any, service: string, st
   // the email typed for this booking wins; the client record is the fallback for older and owner-made bookings
   const to = String(a?.contact_email || c?.email || '').trim();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return 'client gave no email';
-  const tz = st?.timezone || 'America/Denver';
+  const spx = await specialFor(createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } }), a.staff_id, a.starts_at, st).catch(() => ({ tz: st?.timezone || 'America/Denver', place: '', tag: '' }));
+  const tz = spx.tz;
   const day = new Date(a.starts_at).toLocaleDateString('en-US', { timeZone: tz, weekday: 'long', month: 'long', day: 'numeric' });
-  const t = (x: string) => new Date(x).toLocaleTimeString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
-  const time = `${t(a.starts_at)} – ${t(a.ends_at)}`;
+  const t = (x: string) => new Date(x).toLocaleTimeString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }) + spx.tag;
+  const time = `${t(a.starts_at).replace(spx.tag, '')} – ${t(a.ends_at)}`;
   const first = String(c?.full_name || '').trim().split(' ')[0] || 'there';
   const site = String(st?.site_url || env('SITE_URL') || 'https://www.lopezcuts.com').replace(/\/+$/, '');
   const link = `${site}/#manage-${a.manage_token}`;
@@ -257,7 +270,7 @@ async function sendClientEmail(kind: string, a: any, c: any, service: string, st
     cancelled: { subject: `Cancelled: ${day} at ${t(a.starts_at)}`, head: 'Your appointment was cancelled', lead: byClient ? 'You cancelled this appointment. Book a new time whenever you\'re ready.' : `Sorry, Miguel had to cancel this appointment.${a.cancel_reason ? ' Note: ' + String(a.cancel_reason).slice(0, 200) : ''}`, btn: 'Book a new time', href: site + '/#book' },
   } as Record<string, Record<string, string>>)[kind];
   if (!copy) return 'off';
-  const rows = [['When', `${day}, ${time}`], ['Service', service], ...(price && kind !== 'cancelled' ? [['Price', `${price} (pay after your cut)`]] : []), ['Where', 'Salt Lake City, UT. Miguel texts you the address the morning of.']];
+  const rows = [['When', `${day}, ${time}`], ['Service', service], ...(price && kind !== 'cancelled' ? [['Price', `${price} (pay after your cut)`]] : []), ['Where', spx.place ? `${spx.place}. Miguel texts you the address.` : 'Salt Lake City, UT. Miguel texts you the address the morning of.']];
   const foot = kind === 'cancelled' ? '' : 'Need to change or cancel? Use the button above up to ' + (st?.cancel_cutoff_hours ?? 6) + ' hours before your appointment. You can also check your time anytime at ' + site + '/#appointment with your mobile number and first name.';
   const text = `${copy.head}\n${copy.lead}\n\n${rows.map((r) => `${r[0]}: ${r[1]}`).join('\n')}\n\n${copy.btn}: ${copy.href}\n\n${foot}\n\n${biz}`;
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#111;max-width:520px">

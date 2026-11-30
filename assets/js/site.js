@@ -20,6 +20,18 @@
     return e;
   }
   const icon = (id, cls = 'ic') => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', cls); s.setAttribute('aria-hidden', 'true'); const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#i-' + id); s.append(u); return s; };
+  // " ET" after a time on a day Miguel cuts in another time zone (like Virginia over break), else ''
+  const zt = x => { const z = T.zoneTag(x); return z ? ' ' + z : ''; };
+  // Can this service be booked on this day? Special days can be kept for some services
+  // (winter break days are Hometown Haircuts only), and a "special days only" service needs one of those days.
+  function svcOk(day, sid) {
+    const sp = T.special[day]; const sv = (state.services || []).find(x => x.id === sid) || {};
+    const list = sp && sp.services && sp.services.length ? sp.services : null;
+    return sp && list ? list.includes(sid) : !sv.special_days_only;
+  }
+  const svcDays = sid => Object.keys(T.special).filter(d => d >= T.today() && svcOk(d, sid)).sort();
+  const listDays = days => { const l = days.map(d => T.dayLabel(d, { month: 'short', day: 'numeric' })); const m = days.length && days.every(d => d.slice(0, 7) === days[0].slice(0, 7)); const x = m ? [l[0], ...days.slice(1).map(d => String(+d.slice(8)))] : l; return x.length > 1 ? x.slice(0, -1).join(', ') + ' and ' + x.at(-1) : (x[0] || ''); };
+  const ZONE_WORDS = { 'America/New_York': 'Eastern time (ET)', 'America/Chicago': 'Central time (CT)', 'America/Denver': 'Mountain time (MT)', 'America/Los_Angeles': 'Pacific time (PT)', 'America/Phoenix': 'Arizona time' };
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2600); }
   async function copy(text) { try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('Copy: ' + text); } }
 
@@ -277,6 +289,8 @@
     if (home) {
       const hp = $('.ht-price'); if (hp) hp.textContent = `${money(home.price)} · up to ${home.duration_min} min`;
       const hb = $('#homeBook'); if (hb) { hb.dataset.svc = home.id; hb.textContent = 'Book a hometown cut'; }
+      const hd = $('#homeDays'), days = svcDays(home.id);
+      if (hd) { hd.hidden = !days.length; hd.textContent = days.length ? `Next trip: ${listDays(days)}${T.placeOfDay(days[0]) ? ' in ' + T.placeOfDay(days[0]) : ''}. Those days are just for hometown cuts.` : ''; }
       $$('[data-home]').forEach(x => { x.dataset.svc = home.id; });
     }
     const adds = state.services.filter(s => s.is_addon && s.active);
@@ -286,7 +300,7 @@
   // ---------------- Top banner: news for clients + fully booked ----------------
   // News shows from the day the site goes live through `until` (Salt Lake time), then hides on its own.
   // To post new news, change the text and date here.
-  const NEWS = { until: '2026-12-30', bold: 'Home for the holidays:', text: 'Miguel is back in the DMV Dec\u00a023 to\u00a030.', link: 'Get a hometown cut', href: '#hometown' };
+  const NEWS = { until: '2026-12-27', bold: 'Home for the holidays:', text: 'Miguel is cutting in Herndon, VA Dec\u00a023, 24, 26 and\u00a027.', link: 'Get a hometown cut', href: '#hometown' };
   const IG = 'https://instagram.com/lopezcuts.dmv';
   function showNotice() {
     const n = $('#siteNotice'); if (!n) return;
@@ -315,7 +329,7 @@
 
   // ---------------- Next opening ----------------
   async function nextOpening() {
-    const staff = state.staff[0]; const cut = state.services.find(s => !s.is_addon && s.bookable);
+    const staff = state.staff[0]; const cut = state.services.find(s => !s.is_addon && s.bookable && !s.special_days_only) || state.services.find(s => !s.is_addon && s.bookable);
     showNotice();
     if (!staff || !cut) return;
     const noTimes = () => {
@@ -325,14 +339,14 @@
     if (state.settings && !state.settings.booking_open) { noTimes(); return; }
     try {
       const days = await LC.rpc('get_open_days', { p_staff_id: staff.id, p_from: T.today(), p_days: Math.min(90, +state.settings?.booking_window_days || 90), p_duration: cut.duration_min });
-      const d = days.find(x => x.openings > 0);
+      const d = days.find(x => x.openings > 0 && svcOk(x.day, cut.id));
       if (!d) { noTimes(); return; }
       setFull(false);
       const slots = await LC.rpc('get_available_slots', { p_staff_id: staff.id, p_day: d.day, p_duration: cut.duration_min });
       const s = slots[0]; if (!s) return;
       const rel = d.day === T.today() ? 'Today' : d.day === T.addDays(T.today(), 1) ? 'Tomorrow' : T.dayLabel(d.day, { weekday: 'long' });
       const date = rel === 'Today' || rel === 'Tomorrow' ? `${rel}, ${T.dayLabel(d.day, { month: 'short', day: 'numeric' })}` : T.dayLabel(d.day, { weekday: 'short', month: 'short', day: 'numeric' });
-      $('#nextWhen').replaceChildren(h('small', {}, date), h('em', {}, T.time(s)));
+      $('#nextWhen').replaceChildren(h('small', {}, date), h('em', {}, T.time(s) + zt(s)));
       const left = `${d.openings} ${d.openings === 1 ? 'spot' : 'spots'} left that day`;
       const sub = $('#nextSub'), cd = h('b', {}); sub.replaceChildren('Opens in ', cd, ' · ' + left);
       const at = new Date(s).getTime();
@@ -341,8 +355,8 @@
         const th = dd * 24 + hh; cd.textContent = th >= 48 ? `${dd} days` : th ? `${th}h ${String(mm).padStart(2, '0')}m` : `${mm}m ${String(ss).padStart(2, '0')}s`; };
       tick(); clearInterval(nextOpening.t); nextOpening.t = setInterval(tick, 1000);
       const btn = $('#nextBtn'); btn.dataset.slot = s; btn.dataset.day = d.day;
-      window.LC_NEXT = { at: s, when: rel, time: T.time(s) }; dispatchEvent(new CustomEvent('lc:next', { detail: window.LC_NEXT }));
-      btn.replaceChildren(`Grab ${T.time(s)}`, icon('arrow'));
+      window.LC_NEXT = { at: s, when: rel, time: T.time(s) + zt(s) }; dispatchEvent(new CustomEvent('lc:next', { detail: window.LC_NEXT }));
+      btn.replaceChildren(`Grab ${T.time(s)}${zt(s)}`, icon('arrow'));
     } catch (e) { $('#nextWhen').textContent = 'Book online'; $('#nextSub').textContent = 'See all open times'; }
   }
 
@@ -431,24 +445,24 @@
   }
   function paintFoot() {
     const s = svc();
-    if (!s) { $('#footSum').replaceChildren(h('b', {}, 'Pick a service'), h('br'), B.hold ? `${T.dayLabel(B.hold.day, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(B.hold.slot)} is held for you` : 'Then choose a day and time'); nextBtn.textContent = 'Continue'; nextBtn.disabled = true; return; }
+    if (!s) { $('#footSum').replaceChildren(h('b', {}, 'Pick a service'), h('br'), B.hold ? `${T.dayLabel(B.hold.day, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(B.hold.slot)}${zt(B.hold.slot)} is held for you` : 'Then choose a day and time'); nextBtn.textContent = 'Continue'; nextBtn.disabled = true; return; }
     const base = s.new_client_price != null ? `${money(s.new_client_price + addonsPrice())} first visit · ${money(+s.price + addonsPrice())} after` : money(+s.price + addonsPrice());
-    const when = B.slot ? `${T.dayLabel(B.day, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(B.slot)}` : `${duration()} min`;
+    const when = B.slot ? `${T.dayLabel(B.day, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(B.slot)}${zt(B.slot)}` : `${duration()} min`;
     $('#footSum').replaceChildren(h('b', {}, s.name + (B.addons.size ? ' + ' + addonList().filter(a => B.addons.has(a.id)).map(a => a.name).join(' + ') : '')), h('br'), `${when} · ${base}`);
     nextBtn.textContent = B.step === 2 ? 'Book it' : 'Continue';
     nextBtn.disabled = (B.step === 1 && !B.slot) || B.busy;
   }
 
   function stepService() {
-    const mains = state.services.filter(s => !s.is_addon && s.bookable && s.active);
+    const mains = state.services.filter(s => !s.is_addon && s.bookable && s.active && (!B.hold || svcOk(B.hold.day, s.id)));
     const adds = addonList();
     return [
       B.ref ? h('div', { class: 'ref-box', style: 'margin-bottom:12px' }, h('div', { class: 'ref-row' }, h('img', { src: B.ref.url, alt: '' }), h('div', {}, h('b', {}, 'Reference added'), h('span', { class: 'muted small' }, `${B.ref.cat || 'Your pick'}. You can change it on the last step.`)))) : null,
-      B.hold ? h('div', { class: 'hold-note' }, icon('clock'), h('span', {}, h('b', {}, `${T.dayLabel(B.hold.day, { weekday: 'long', month: 'short', day: 'numeric' })} at ${T.time(B.hold.slot)}`), ' is saved for you. Pick your service to keep going.')) : null,
+      B.hold ? h('div', { class: 'hold-note' }, icon('clock'), h('span', {}, h('b', {}, `${T.dayLabel(B.hold.day, { weekday: 'long', month: 'short', day: 'numeric' })} at ${T.time(B.hold.slot)}${zt(B.hold.slot)}`), ' is saved for you. Pick your service to keep going.')) : null,
       h('p', { class: 'opt-label' }, 'Service'),
       h('div', { class: 'svc-list', role: 'radiogroup', 'aria-label': 'Service' }, mains.map(s => h('button', { class: 'svc', type: 'button', role: 'radio', 'aria-checked': String(B.serviceId === s.id), onclick: () => { B.serviceId = s.id; B.slot = B.hold ? B.hold.slot : null; render(); } },
         h('span', { class: 'box' }, icon('check')),
-        h('span', { class: 'grow' }, h('span', { class: 'nm' }, s.name), h('span', { class: 'ds' }, s.description)),
+        h('span', { class: 'grow' }, h('span', { class: 'nm' }, s.name), h('span', { class: 'ds' }, s.special_days_only ? (svcDays(s.id).length ? `Only ${listDays(svcDays(s.id))}${T.placeOfDay(svcDays(s.id)[0]) ? ' in ' + T.placeOfDay(svcDays(s.id)[0]) : ''}` : 'No hometown days open right now') : s.description)),
         h('span', { class: 'pr' }, s.new_client_price != null ? [money(s.new_client_price), h('small', {}, `first visit · ${money(s.price)} after`)] : money(s.price))))),
       adds.length ? h('p', { class: 'opt-label' }, 'Add-ons (optional)') : null,
       adds.length ? h('div', { class: 'svc-list' }, adds.map(a => h('button', { class: 'svc multi', type: 'button', 'aria-pressed': String(B.addons.has(a.id)), onclick: () => { B.addons.has(a.id) ? B.addons.delete(a.id) : B.addons.add(a.id); B.slot = B.hold ? B.hold.slot : null; render(); } },
@@ -463,7 +477,8 @@
     B.days = []; B.slots = null; render();
     try {
       const sp = state.settings?.booking_window_days || 90;
-      B.days = await LC.rpc('get_open_days', { p_staff_id: B.staffId, p_from: T.today(), p_days: Math.min(sp + 1, 93), p_duration: duration() });
+      B.days = (await LC.rpc('get_open_days', { p_staff_id: B.staffId, p_from: T.today(), p_days: Math.min(sp + 1, 93), p_duration: duration() }))
+        .filter(d => svcOk(d.day, B.serviceId));
       if (!B.day || !B.days.some(d => d.day === B.day && d.openings)) B.day = (B.days.find(d => d.openings) || {}).day || null;
       if (B.step !== 1) return; render(); if (B.day) loadSlots();
     } catch (e) { B.error = e.message; render(); }
@@ -487,6 +502,7 @@
     if (!B.days.length) return out;
     if (!B.day) { out.push(h('div', { class: 'empty-slots' }, 'No openings in the next few weeks. DM @lopezcuts.dmv on Instagram and Miguel will try to fit you in.')); return out; }
     out.push(h('p', { class: 'opt-label' }, T.dayLabel(B.day, { weekday: 'long', month: 'long', day: 'numeric' })));
+    if (T.placeOfDay(B.day) || zt(B.day)) out.push(h('p', { class: 'away-note' }, icon('pin'), h('span', {}, h('b', {}, T.placeOfDay(B.day) ? 'In ' + T.placeOfDay(B.day) : 'Away day'), zt(B.day) ? ` · times are ${ZONE_WORDS[T.tzOfDay(B.day)] || zt(B.day).trim()}` : '')));
     if (!B.slots) { out.push(h('div', { class: 'slots' }, Array.from({ length: 8 }, () => h('div', { class: 'skeleton' })))); return out; }
     if (!B.slots.length) { out.push(h('div', { class: 'empty-slots' }, 'That day just filled up. Try another day.')); return out; }
     const groups = { Morning: [], Afternoon: [], Evening: [] };
@@ -541,7 +557,8 @@
       svc().first_visit_only ? h('div', { class: 'field' }, h('label', { for: 'bFound' }, 'How did you find Miguel? (optional)'), h('select', { id: 'bFound', onchange: bind('found') }, h('option', { value: '' }, 'Pick one'), FOUND.map(([v, l]) => h('option', { value: v, selected: f.found === v }, l)))) : null,
       short ? null : h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'bRemember', checked: f.remember, onchange: bind('remember') }), 'Remember me on this device so booking is faster next time'),
       h('div', { class: 'summary' },
-        h('div', { class: 'row' }, h('span', {}, 'When'), h('b', {}, `${T.dayLabel(B.day, { weekday: 'long', month: 'short', day: 'numeric' })}, ${T.time(B.slot)}`)),
+        h('div', { class: 'row' }, h('span', {}, 'When'), h('b', {}, `${T.dayLabel(B.day, { weekday: 'long', month: 'short', day: 'numeric' })}, ${T.time(B.slot)}${zt(B.slot)}`)),
+        T.placeOfDay(B.day) ? h('div', { class: 'row' }, h('span', {}, 'Where'), h('b', {}, T.placeOfDay(B.day))) : null,
         h('div', { class: 'row' }, h('span', {}, 'Service'), h('b', {}, svc().name + (B.addons.size ? ' + ' + addonList().filter(a => B.addons.has(a.id)).map(a => a.name).join(' + ') : ''))),
         h('div', { class: 'row' }, h('span', {}, 'Barber'), h('b', {}, (state.staff.find(s => s.id === B.staffId) || {}).display_name)),
         h('div', { class: 'row' }, h('span', {}, 'Price'), h('b', {}, svc().new_client_price != null ? `${money(+svc().new_client_price + addonsPrice())} if it's your first visit, ${money(+svc().price + addonsPrice())} if you've been before` : money(+svc().price + addonsPrice())))),
@@ -574,7 +591,7 @@
   const manageUrl = token => (LC.mode === 'live' && LC.config.siteUrl && !/localhost|127\.0\.0\.1/.test(location.host) ? location.origin + location.pathname : location.href.split('#')[0]) + '#manage-' + token;
   function gcal(r) {
     const f = d => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-    const p = new URLSearchParams({ action: 'TEMPLATE', text: `Lopezcuts: ${r.service}${r.addons?.length ? ' + ' + r.addons.join(' + ') : ''}`, dates: `${f(r.starts_at)}/${f(r.ends_at)}`, details: `With ${r.staff}. Miguel texts the address the morning of. Manage your booking: ${manageUrl(r.token)}`, location: 'Salt Lake City, UT' });
+    const p = new URLSearchParams({ action: 'TEMPLATE', text: `Lopezcuts: ${r.service}${r.addons?.length ? ' + ' + r.addons.join(' + ') : ''}`, dates: `${f(r.starts_at)}/${f(r.ends_at)}`, details: `With ${r.staff}. Miguel texts the address the morning of. Manage your booking: ${manageUrl(r.token)}`, location: T.placeOfDay(T.day(r.starts_at)) || 'Salt Lake City, UT' });
     return 'https://calendar.google.com/calendar/render?' + p;
   }
   function stepDone() {
@@ -586,8 +603,8 @@
       h('div', { class: 'big-ticket' },
         h('span', { class: 'price' }, money(r.price)),
         h('span', { class: 'when' }, `${T.date(r.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}`),
-        h('span', { style: 'font:400 1.6rem/1 var(--display)' }, `${T.time(r.starts_at)} – ${T.time(r.ends_at)}`),
-        h('span', { class: 'what' }, `${r.service}${r.addons?.length ? ' + ' + r.addons.join(' + ') : ''} · ${r.staff}`)),
+        h('span', { style: 'font:400 1.6rem/1 var(--display)' }, `${T.time(r.starts_at)} – ${T.time(r.ends_at)}${zt(r.starts_at)}`),
+        h('span', { class: 'what' }, `${r.service}${r.addons?.length ? ' + ' + r.addons.join(' + ') : ''} · ${r.staff}${T.placeOfDay(T.day(r.starts_at)) ? ' · ' + T.placeOfDay(T.day(r.starts_at)) : ''}`)),
       h('p', { class: 'opt-label', style: 'margin-top:6px' }, 'Your booking link'),
       h('div', { class: 'linkbox' }, h('code', {}, manageUrl(r.token)), h('button', { class: 'btn sm ghost-dark', type: 'button', onclick: () => copy(manageUrl(r.token)) }, icon('copy'), 'Copy')),
       h('p', { class: 'muted small' }, 'Save it to confirm, change your time, cancel or leave a review later. Forgot your time? Tap My appointment at the top of the site and enter your number and first name.'),
@@ -643,7 +660,7 @@
     if (!bk) { body.replaceChildren(h('div', { class: 'err' }, 'We couldn\'t find that booking. Check the link or DM @lopezcuts.dmv on Instagram.')); return; }
     const label = { booked: 'Booked', confirmed: 'Confirmed', completed: 'Completed', no_show: 'Missed', cancelled: 'Cancelled' }[bk.status];
     const view = [
-      h('div', { class: 'big-ticket' }, h('span', { class: 'price' }, money(bk.price)), h('span', { class: 'when' }, T.date(bk.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })), h('span', { style: 'font:400 1.6rem/1 var(--display)' }, `${T.time(bk.starts_at)} – ${T.time(bk.ends_at)}`), h('span', { class: 'what' }, `${bk.service}${bk.addons?.length ? ' + ' + bk.addons.join(' + ') : ''} · ${bk.staff}`)),
+      h('div', { class: 'big-ticket' }, h('span', { class: 'price' }, money(bk.price)), h('span', { class: 'when' }, T.date(bk.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })), h('span', { style: 'font:400 1.6rem/1 var(--display)' }, `${T.time(bk.starts_at)} – ${T.time(bk.ends_at)}${zt(bk.starts_at)}`), h('span', { class: 'what' }, `${bk.service}${bk.addons?.length ? ' + ' + bk.addons.join(' + ') : ''} · ${bk.staff}`)),
       h('p', {}, h('span', { class: 'status-pill ' + bk.status }, label), '  ', h('span', { class: 'muted' }, `Hi ${bk.first_name}. ` + ({ cancelled: 'This appointment is cancelled. Nothing else to do.', completed: 'Thanks for coming in!', no_show: 'We missed you at this one.' }[bk.status] || 'You\'re all set.'))),
     ];
     // Their latest cut, with one-tap rebook. Shown first on a finished visit, after the booking actions otherwise.
@@ -680,7 +697,7 @@
     const R = { days: [], day: null, slots: null, slot: null, busy: false, error: '' };
     const dur = +bk.duration_min || 40;
     const paint = () => {
-      const out = [h('div', { class: 'big-ticket' }, h('span', { class: 'what' }, 'Current time'), h('span', { class: 'when' }, T.date(bk.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })), h('span', { style: 'font:400 1.6rem/1 var(--display)' }, `${T.time(bk.starts_at)} – ${T.time(bk.ends_at)}`))];
+      const out = [h('div', { class: 'big-ticket' }, h('span', { class: 'what' }, 'Current time'), h('span', { class: 'when' }, T.date(bk.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })), h('span', { style: 'font:400 1.6rem/1 var(--display)' }, `${T.time(bk.starts_at)} – ${T.time(bk.ends_at)}${zt(bk.starts_at)}`))];
       if (R.error) out.push(h('div', { class: 'err', role: 'alert' }, R.error));
       out.push(h('p', { class: 'opt-label' }, 'Pick a new day'));
       if (!R.days.length) out.push(h('div', { class: 'days' }, Array.from({ length: 6 }, () => h('div', { class: 'skeleton', style: 'width:70px;height:84px;flex:none' }))));
@@ -693,7 +710,7 @@
         else out.push(h('p', { class: 'opt-label' }, T.dayLabel(R.day, { weekday: 'long', month: 'long', day: 'numeric' })),
           h('div', { class: 'slots' }, R.slots.map(s => h('button', { class: 'slot', type: 'button', 'aria-pressed': String(R.slot === s), onclick: () => { R.slot = s; R.error = ''; paint(); } }, T.time(s)))));
       }
-      out.push(h('button', { class: 'btn gold block', type: 'button', disabled: !R.slot || R.busy, onclick: save }, icon('check'), R.busy ? 'Moving…' : (R.slot ? `Move to ${T.dayLabel(R.day, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(R.slot)}` : 'Pick a new time')),
+      out.push(h('button', { class: 'btn gold block', type: 'button', disabled: !R.slot || R.busy, onclick: save }, icon('check'), R.busy ? 'Moving…' : (R.slot ? `Move to ${T.dayLabel(R.day, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(R.slot)}${zt(R.slot)}` : 'Pick a new time')),
         h('button', { class: 'btn ghost-dark block', type: 'button', onclick: () => openManage(token) }, 'Keep my current time'));
       body.replaceChildren(h('div', { class: 'step-anim' }, out));
     };
@@ -735,7 +752,7 @@
   // It only shows the time (no booking link), so nobody can change someone else's booking.
   const ticket = (a, extra) => h('div', { class: 'big-ticket' },
     h('span', { class: 'when' }, T.date(a.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })),
-    h('span', { style: 'font:400 1.6rem/1 var(--display)' }, `${T.time(a.starts_at)} – ${T.time(a.ends_at)}`),
+    h('span', { style: 'font:400 1.6rem/1 var(--display)' }, `${T.time(a.starts_at)} – ${T.time(a.ends_at)}${zt(a.starts_at)}`),
     h('span', { class: 'what' }, `${a.service || 'Haircut'}${a.addons?.length ? ' + ' + a.addons.join(' + ') : ''}${a.staff ? ' · ' + a.staff : ''}`), extra || null);
   function openLookup() {
     B.step = 9; if (!sheet.open) sheet.showModal(); header('My appointment', 'Look it up', 100); $('#sheetFoot').hidden = true; backBtn.hidden = true;
@@ -788,7 +805,7 @@
     });
     const link = h('input', { id: 'findLink', placeholder: 'Paste your booking link' });
     body.replaceChildren(h('div', { class: 'step-anim' },
-      saved.length ? [h('p', { class: 'opt-label' }, 'Booked on this device'), ...saved.slice(0, 3).map(b => h('button', { class: 'btn ghost-dark block', type: 'button', onclick: () => openManage(b.token) }, icon('cal'), `${T.date(b.starts_at, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(b.starts_at)}`)), h('p', { class: 'opt-label' }, 'Or look it up')] : null,
+      saved.length ? [h('p', { class: 'opt-label' }, 'Booked on this device'), ...saved.slice(0, 3).map(b => h('button', { class: 'btn ghost-dark block', type: 'button', onclick: () => openManage(b.token) }, icon('cal'), `${T.date(b.starts_at, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(b.starts_at)}${zt(b.starts_at)}`)), h('p', { class: 'opt-label' }, 'Or look it up')] : null,
       form, out,
       h('details', { class: 'lookup-link' }, h('summary', {}, 'Have your booking link? Paste it to confirm, change or cancel'),
         h('div', { class: 'field' }, h('label', { for: 'findLink' }, 'Booking link'), link),
@@ -834,16 +851,19 @@
   // ---------------- Load ----------------
   async function load() {
     try {
-      const [settings, services, staff, reviews, portfolio] = await Promise.all([
+      const [settings, services, staff, reviews, portfolio, special] = await Promise.all([
         LC.rpc('get_public_settings'),
         LC.list('services', { eq: { active: true }, order: 'sort' }),
         LC.list('staff', { eq: { active: true, accepts_online: true }, order: 'sort' }),
         LC.list('reviews', { eq: { status: 'published' }, order: 'created_at', asc: false }),
         LC.list('portfolio_items', { eq: { published: true }, order: 'sort' }),
+        // days Miguel cuts somewhere else (another town or time zone); older databases don't have this yet
+        LC.rpc('get_special_days', { p_from: T.addDays(T.today(), -30), p_days: 150 }).catch(() => []),
       ]);
       // Homepage shows only the picked photos; everything else lives on /portfolio.
       Object.assign(state, { settings, services, staff, reviews, portfolioAll: portfolio.filter(p => p.image_url), portfolio: portfolio.filter(p => p.on_homepage !== false) });
       if (settings?.timezone) T.tz = settings.timezone;
+      T.setSpecial(special);
       renderGallery(); renderReviews(); renderPrices(); nextOpening(); foldForPhones(); setupReveal(); setupHeadlines(); showMyBooking(); checkHash();
     } catch (e) {
       console.error(e);
