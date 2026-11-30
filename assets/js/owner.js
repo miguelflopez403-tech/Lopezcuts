@@ -320,7 +320,7 @@
     renderNav(); render(); renderBanner(); lastSaved = 0; touch(); offerRemember();
     LC.realtime(p => {
       if (p.eventType === 'INSERT' && p.new?.source === 'online') toast(`New online booking: ${T.date(p.new.starts_at)} at ${T.time(p.new.starts_at)}`);
-      refresh(['appointments', 'clients']);
+      refresh(['appointments', 'clients', 'sms_outbox']);
     });
   }
   function renderBanner() {
@@ -550,26 +550,70 @@
   async function markText(m, skip) { await run(() => LC.update('sms_outbox', m.id, { status: skip ? 'skipped' : 'sent', sent_at: skip ? null : new Date().toISOString() }), skip ? 'Removed from the list' : null); refresh(['sms_outbox']); }
   async function markFollowup(a, notify) { await run(() => LC.update('appointments', a.id, { followup_sent_at: new Date().toISOString() }), notify ? 'Removed from the list' : null); refresh(['appointments']); }
   async function markSent(a, notify) { await run(() => LC.update('appointments', a.id, { reminder_sent_at: new Date().toISOString() }), notify ? 'Marked as sent' : null); refresh(['appointments']); }
+  // Heads up: alerts grouped into dropdowns, with a count badge on the ones that need you.
+  // "Got it" taps are kept on this device (they only hide an alert, nothing else changes).
+  const SEEN_KEY = 'lc_heads_seen';
+  const seen = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')); } catch { return new Set(); } };
+  const markSeen = k => { try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen(), k].slice(-300))); } catch { } render(); };
+  const whenLabel = t => `${T.date(t, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(t)}${T.zoneTag(T.day(t)) ? ' ' + T.zoneTag(T.day(t)) : ''}`;
+  UI.headsOpen = UI.headsOpen || {};
   function headsUpCard() {
-    const al = []; const now = Date.now(); const today = T.today();
-    if (isAdmin() && !S().address) al.push(['warn', 'Add your address in Settings so your day-of texts include it.', 'Settings', () => { UI.setupTab = 'business'; go('setup'); }]);
-    if (!S().booking_open) al.push(['warn', 'Online booking is paused. Clients can\'t book on the site.', isAdmin() ? 'Turn on' : null, () => { UI.setupTab = 'business'; go('setup'); }]);
-    D.inventory.filter(i => +i.qty <= +i.reorder_at).forEach(i => al.push(['bad', `Reorder ${i.name}: ${+(+i.qty).toFixed(1)} ${i.unit || ''} left.`, 'Supplies', () => go('supplies')]));
-    const pend = D.reviews.filter(r => r.status === 'pending').length;
-    if (pend) al.push(['info', `${pend} new review${pend > 1 ? 's' : ''} waiting for your approval.`, 'Review', () => { UI.revFilter = 'pending'; go('reviews'); }]);
+    const now = Date.now(); const today = T.today(); const week = now - 7 * 864e5; const hide = seen();
+    const who = a => client(a.client_id)?.full_name || 'A client';
+    // [key, title, items, always shown]; each item is [tone, message, button, action]
+    const cats = [];
+    const add = (key, title, items, always = true) => { if (always || items.length) cats.push({ key, title, items }); };
+
+    add('confirm', 'New bookings to confirm', D.appointments.filter(a => a.status === 'booked' && +new Date(a.starts_at) > now).sort(by('starts_at'))
+      .map(a => ['warn', `${who(a)}: ${svcName(a)}, ${whenLabel(a.starts_at)}.`, 'Confirm', () => setStatus(a, 'confirmed')]));
+
+    const byId = new Map(D.appointments.map(a => [a.id, a])); const movedIds = new Set(); const moved = [];
+    (D.sms_outbox || []).filter(m => m.kind === 'rescheduled' && +new Date(m.created_at) > week).sort(by('created_at', -1)).forEach(m => {
+      const a = byId.get(m.appointment_id); const k = 'mv' + m.id;
+      if (!a || movedIds.has(a.id) || hide.has(k) || !['booked', 'confirmed'].includes(a.status) || +new Date(a.starts_at) < now) return;
+      movedIds.add(a.id); moved.push(['info', `${who(a)} is now ${whenLabel(a.starts_at)}.`, 'Got it', () => markSeen(k)]);
+    });
+    add('moved', 'Moved appointments', moved);
+
+    add('cancelled', 'Cancellations', D.appointments.filter(a => a.status === 'cancelled' && a.cancelled_by === 'client' && a.cancelled_at && +new Date(a.cancelled_at) > week && +new Date(a.starts_at) > now && !hide.has('cx' + a.id)).sort(by('cancelled_at', -1))
+      .map(a => ['bad', `${who(a)} cancelled ${whenLabel(a.starts_at)}${a.cancel_reason ? ` ("${String(a.cancel_reason).slice(0, 80)}")` : ''}. That time is open again.`, 'Got it', () => markSeen('cx' + a.id)]));
+
     const stale = D.appointments.filter(a => ['booked', 'confirmed'].includes(a.status) && +new Date(a.ends_at) < now);
-    if (stale.length) al.push(['warn', `${stale.length} past booking${stale.length > 1 ? 's are' : ' is'} still open. Check out or mark no-show.`, 'Show', () => openStale(stale)]);
-    if (isAdmin()) {
-      const mk = today.slice(0, 7); const spent = {}; D.expenses.filter(x => x.spent_on.slice(0, 7) === mk).forEach(x => { spent[x.category] = (spent[x.category] || 0) + +x.amount; });
-      D.budgets.forEach(b => { if (+b.monthly_limit > 0 && (spent[b.category] || 0) > +b.monthly_limit) al.push(['bad', `${b.category} is over budget: ${money(spent[b.category])} of ${money(b.monthly_limit)}.`, 'Money', () => go('money')]); });
-    }
+    add('stale', 'Past bookings still open', stale.length ? [['warn', `${stale.length} past booking${stale.length > 1 ? 's are' : ' is'} still open. Check out or mark no-show.`, 'Show', () => openStale(stale)]] : []);
+
+    const pend = D.reviews.filter(r => r.status === 'pending').length;
+    add('reviews', 'Reviews to approve', pend ? [['info', `${pend} new review${pend > 1 ? 's' : ''} waiting for your approval.`, 'Review', () => { UI.revFilter = 'pending'; go('reviews'); }]] : []);
+
+    const due = D.clients.map(c => [c, D.stats.get(c.id)]).filter(([, s]) => s && s.dueBack && !s.next && +new Date(s.dueBack) < now - 5 * 864e5 && +new Date(s.dueBack) > now - 60 * 864e5).sort((x, y) => x[1].dueBack.localeCompare(y[1].dueBack)).slice(0, 4);
+    add('due', 'Clients due for a cut', due.map(([c, s]) => ['info', `${c.full_name} usually comes every ${Math.round(s.avgGap)} days and is overdue. Send a rebook text?`, 'Text', () => { const href = smsHref(c.phone, `Hey ${firstName(c.full_name)}! It's been a minute. Want to get your next cut on the books? Book here: ${siteBase()}`); if (href) location.href = href; else openClient(c.id); }]));
+
     const md = d => d.slice(5);
     const soon = new Set(Array.from({ length: 7 }, (_, i) => md(T.addDays(today, i))));
-    D.clients.filter(c => c.birthday && soon.has(c.birthday.slice(5))).forEach(c => al.push(['info', `${c.full_name}'s birthday is ${c.birthday.slice(5) === md(today) ? 'today' : T.dayLabel(today.slice(0, 4) + c.birthday.slice(4), { weekday: 'long' })}.`, 'Open', () => openClient(c.id)]));
-    const due = D.clients.map(c => [c, D.stats.get(c.id)]).filter(([, s]) => s && s.dueBack && !s.next && +new Date(s.dueBack) < now - 5 * 864e5 && +new Date(s.dueBack) > now - 60 * 864e5).sort((x, y) => x[1].dueBack.localeCompare(y[1].dueBack)).slice(0, 4);
-    due.forEach(([c, s]) => al.push(['info', `${c.full_name} usually comes every ${Math.round(s.avgGap)} days and is overdue. Send a rebook text?`, 'Text', () => { const href = smsHref(c.phone, `Hey ${firstName(c.full_name)}! It's been a minute. Want to get your next cut on the books? Book here: ${siteBase()}`); if (href) location.href = href; else openClient(c.id); }]));
-    return h('section', { class: 'card' }, h('div', { class: 'card-h' }, h('h2', {}, 'Heads up')),
-      h('div', { class: 'stack' }, al.length ? al.map(([t, m, btn, fn]) => h('div', { class: 'alert ' + t }, icon(t === 'good' ? 'check' : t === 'info' ? 'clock' : 'alert'), h('span', {}, m), btn ? h('button', { class: 'btn sm', type: 'button', onclick: fn }, btn) : null)) : [h('div', { class: 'alert good' }, icon('check'), 'All clear.')]));
+    add('birthdays', 'Birthdays this week', D.clients.filter(c => c.birthday && soon.has(c.birthday.slice(5)))
+      .map(c => ['info', `${c.full_name}'s birthday is ${c.birthday.slice(5) === md(today) ? 'today' : T.dayLabel(today.slice(0, 4) + c.birthday.slice(4), { weekday: 'long' })}.`, 'Open', () => openClient(c.id)]));
+
+    // setup and money items only show up when something is off
+    const setup = [];
+    if (!S().booking_open) setup.push(['warn', 'Online booking is paused. Clients can\'t book on the site.', isAdmin() ? 'Turn on' : null, () => { UI.setupTab = 'business'; go('setup'); }]);
+    if (isAdmin() && !S().address) setup.push(['warn', 'Add your address in Settings so your day-of texts include it.', 'Settings', () => { UI.setupTab = 'business'; go('setup'); }]);
+    D.inventory.filter(i => +i.qty <= +i.reorder_at).forEach(i => setup.push(['bad', `Reorder ${i.name}: ${+(+i.qty).toFixed(1)} ${i.unit || ''} left.`, 'Supplies', () => go('supplies')]));
+    if (isAdmin()) {
+      const mk = today.slice(0, 7); const spent = {}; D.expenses.filter(x => x.spent_on.slice(0, 7) === mk).forEach(x => { spent[x.category] = (spent[x.category] || 0) + +x.amount; });
+      D.budgets.forEach(b => { if (+b.monthly_limit > 0 && (spent[b.category] || 0) > +b.monthly_limit) setup.push(['bad', `${b.category} is over budget: ${money(spent[b.category])} of ${money(b.monthly_limit)}.`, 'Money', () => go('money')]); });
+    }
+    add('setup', 'Settings and supplies', setup, false);
+
+    // the ones that need you go first; the rest keep their order
+    const sorted = [...cats.filter(c => c.items.length), ...cats.filter(c => !c.items.length)];
+    const total = cats.reduce((n, c) => n + c.items.length, 0);
+    const row = ([t, m, btn, fn]) => h('div', { class: 'alert ' + t }, icon(t === 'info' ? 'clock' : 'alert'), h('span', {}, m), btn ? h('button', { class: 'btn sm', type: 'button', onclick: fn }, btn) : null);
+    return h('section', { class: 'card heads' }, h('div', { class: 'card-h' }, h('h2', {}, 'Heads up'), total ? h('span', { class: 'heads-total' }, `${total} need${total === 1 ? 's' : ''} you`) : h('span', { class: 'heads-total clear' }, 'All clear')),
+      h('div', { class: 'heads-list' }, sorted.map(c => {
+        const d = h('details', { class: 'heads-cat' + (c.items.length ? ' has' : ''), open: !!UI.headsOpen[c.key], ontoggle: e => { UI.headsOpen[c.key] = e.currentTarget.open; } },
+          h('summary', {}, h('span', { class: 'heads-name' }, c.title), c.items.length ? h('span', { class: 'heads-badge' }, String(c.items.length)) : h('span', { class: 'heads-none' }, 'None'), icon('right')),
+          h('div', { class: 'stack heads-body' }, c.items.length ? c.items.map(row) : [h('p', { class: 'muted small' }, 'Nothing here right now.')]));
+        return d;
+      })));
   }
   function openStale(list) {
     drawer('Open past bookings', [h('p', { class: 'hint' }, 'These visits already happened but were never checked out.'), h('div', { class: 'list' }, list.sort(by('starts_at', -1)).map(a => h('div', { class: 'li' }, h('div', { class: 'main' }, h('div', { class: 't' }, client(a.client_id).full_name), h('div', { class: 's' }, `${T.date(a.starts_at)} ${T.time(a.starts_at)} · ${svcName(a)}`)),
@@ -1633,7 +1677,7 @@
         h('h2', { style: 'margin-top:8px' }, 'Booksy reviews'), h('div', { class: 'row' }, field('Booksy rating', inp('booksy_rating', { type: 'number', min: '1', max: '5', step: '0.1' })), field('Booksy review count', inp('booksy_review_count', { type: 'number', min: '0' })))),
       h('section', { class: 'card stack' }, h('h2', {}, 'Online booking'),
         h('label', { class: 'toggle' }, open, 'Accept online bookings'),
-        h('p', { class: 'hint' }, 'Online bookings are confirmed automatically, and the client gets a confirmation email right away.'),
+        h('p', { class: 'hint' }, 'New online bookings show up under Heads up on your Today page for you to confirm. The client gets a confirmation email right away either way.'),
         h('label', { class: 'toggle' }, gaps, 'Avoid gaps between services'),
         h('p', { class: 'hint' }, 'Offers times right before and after your bookings, and hides times that would leave a gap too short for a cut.'),
         h('div', { class: 'row' }, field('Start times every', inp('slot_interval_min', { type: 'number', min: '5', max: '120', step: '5' }), 'minutes'), field('Gap between clients', inp('buffer_min', { type: 'number', min: '0', max: '60', step: '5' }), 'minutes')),

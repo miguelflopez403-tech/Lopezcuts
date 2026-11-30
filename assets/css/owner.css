@@ -529,3 +529,19 @@ img.ref-big { width: 160px; max-width: 100%; aspect-ratio: 4 / 5; object-fit: co
 }
 /* Phones: wide sheets (like New booking) were 24px short and sat off-center; make every sheet full width */
 @media (max-width: 600px) { .modal.wide { width: 100vw; } }
+
+/* Heads up: dropdown per category, gold badge on the ones that need you */
+.heads .card-h { align-items: center; }
+.heads-total { font-size: .8rem; font-weight: 700; color: var(--warn); }
+.heads-total.clear { color: var(--good); }
+.heads-list { display: flex; flex-direction: column; gap: 8px; }
+.heads-cat { border: 1px solid var(--line); border-radius: 12px; background: var(--panel, transparent); }
+.heads-cat > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 10px 14px; cursor: pointer; font-weight: 600; }
+.heads-cat > summary::-webkit-details-marker { display: none; }
+.heads-cat .heads-name { flex: 1; min-width: 0; }
+.heads-cat:not(.has) .heads-name { color: var(--muted); font-weight: 500; }
+.heads-badge { min-width: 24px; height: 24px; padding: 0 8px; border-radius: 999px; background: var(--bad); color: #fff; font-size: .78rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.heads-none { font-size: .8rem; color: var(--muted); }
+.heads-cat > summary .ic { transition: transform .2s ease; opacity: .6; }
+.heads-cat[open] > summary .ic { transform: rotate(90deg); }
+.heads-body { padding: 0 10px 10px; }
