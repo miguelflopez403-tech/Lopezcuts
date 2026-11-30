@@ -834,3 +834,18 @@ h2.split span.gold .w > span { background: var(--gold-foil); -webkit-background-
 .hero-links { font-size: 1.04rem; gap: 12px 24px; }
 .hero-links .link-btn { text-decoration-color: rgb(215 178 99 / 70%); text-decoration-thickness: 2px; }
 .hero .trust { font-size: .98rem; }
+
+/* ---------- Calmer hero (2026-11-30) ----------
+   One headline, one line, the Next opening card, one row of links.
+   The cut-types ticker now sits at the bottom of the hero, and on phones
+   the four quick facts fold into a single line under the links. */
+.marquee.top.hero-ticker { border-bottom: 0; border-top: 1px solid var(--line-ink); }
+.trust-clients { display: none; }
+@media (max-width: 600px) {
+  .hero-grid { padding-block: 40px 36px; }
+  .hero-title { margin: 14px 0 16px; }
+  .hero-side { opacity: .14; }
+  .hero-stats { display: none; }
+  .trust-clients { display: inline; }
+  .hero .trust { flex-basis: 100%; font-size: .92rem; }
+}
