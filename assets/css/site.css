@@ -672,6 +672,8 @@ html.intro-on { overflow: hidden; }
 .ref-box .ref-row { display: flex; gap: 12px; align-items: center; }
 .ref-box .ref-row img { width: 64px; height: 80px; object-fit: cover; border-radius: 10px; flex: none; }
 .ref-box .ref-row b { display: block; }
+.ref-box .ref-row > div { flex: 1; min-width: 0; }
+.ref-box .ref-row .ref-remove { flex: none; min-height: 44px; padding-inline: 1em; border-color: var(--gold); background: var(--card); }
 .ref-box .ref-tools { display: flex; gap: 8px; flex-wrap: wrap; }
 .ref-pick { display: grid; gap: 12px; }
 .ref-pick .ref-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }

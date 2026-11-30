@@ -438,7 +438,7 @@
     const mains = state.services.filter(s => !s.is_addon && s.bookable && s.active);
     const adds = addonList();
     return [
-      B.ref ? h('div', { class: 'ref-box', style: 'margin-bottom:12px' }, h('div', { class: 'ref-row' }, h('img', { src: B.ref.url, alt: '' }), h('div', {}, h('b', {}, 'Reference added'), h('span', { class: 'muted small' }, `${B.ref.cat || 'Your pick'}. You can change it on the last step.`)))) : null,
+      B.ref ? h('div', { class: 'ref-box', style: 'margin-bottom:12px' }, h('div', { class: 'ref-row' }, h('img', { src: B.ref.url, alt: '' }), h('div', {}, h('b', {}, 'Reference added'), h('span', { class: 'muted small' }, `${B.ref.cat || 'Your pick'}. Change it on the last step.`)), h('button', { class: 'btn sm ghost-dark ref-remove', type: 'button', 'aria-label': 'Remove reference photo', onclick: () => { saveRef(null); render(); } }, 'Remove'))) : null,
       h('p', { class: 'opt-label' }, 'Service'),
       h('div', { class: 'svc-list', role: 'radiogroup', 'aria-label': 'Service' }, mains.map(s => h('button', { class: 'svc', type: 'button', role: 'radio', 'aria-checked': String(B.serviceId === s.id), onclick: () => { B.serviceId = s.id; B.slot = null; render(); } },
         h('span', { class: 'box' }, icon('check')),
