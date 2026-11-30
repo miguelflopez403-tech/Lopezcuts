@@ -14,7 +14,11 @@
   const col = (getComputedStyle(hero).getPropertyValue('--holo').trim() || '232 205 130').split(/\s+/).join(',');
   const C = a => `rgba(${col},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
   const ease = (dt, k) => 1 - Math.exp(-dt * k);
-  const WORDS = ['Taper fades', 'Burst fades', 'Modern mullets', 'Free Touch-Ups'];
+  const WORDS_ALL = ['Taper fades', 'Burst fades', 'Modern mullets', 'Free Touch-Ups'];
+  // On phones the pole sits faintly behind the headline, so the drifting words are left out to keep it calm.
+  const narrow = matchMedia('(max-width: 900px)');
+  let WORDS = narrow.matches ? [] : WORDS_ALL;
+  narrow.addEventListener?.('change', e => { WORDS = e.matches ? [] : WORDS_ALL; });
   // live chair status from the booking calendar
   let live = { state: 'wait', top: 'CHECKING THE CHAIR', bot: '' }, gPower = .7, power = .7;
   const onNext = d => {
@@ -86,7 +90,7 @@
 
     // words behind the pole
     const orbitY = H * .5, orbitR = r * 3.4, items = WORDS.map((w, i) => { const a = (orbit + i * 360 / WORDS.length) * RAD; return { w, x: cx + Math.sin(a) * orbitR, y: orbitY + Math.cos(a) * orbitR * e * 1.6 + (i % 2 ? -1 : 1) * S * .12, z: Math.cos(a) }; });
-    const best = items.reduce((b, it) => (it.z > b.z ? it : b), items[0]);
+    const best = items.reduce((b, it) => (it.z > b.z ? it : b), items[0] || { z: -9 });
     const fs = Math.max(11, S * .03);
     items.filter(it => it.z < 0).forEach(it => glowText(it.w, it.x, it.y, .08 + .2 * (1 + it.z), fs, false));
 
