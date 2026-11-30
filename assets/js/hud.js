@@ -51,7 +51,7 @@
   // x = cx + r sin(a); y shifts by e*r*cos(a) because we look at the pole slightly from above.
   const ring = (cx, y, r, e, front, a0 = 0, a1 = TAU) => { ctx.beginPath(); ctx.ellipse(cx, y, r, Math.max(.5, r * e), 0, front ? 0 : Math.PI, front ? Math.PI : TAU); };
   const glowText = (txt, x, y, a, size, hot) => {
-    ctx.font = `600 ${size}px Rajdhani, Archivo, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `600 ${size}px Archivo, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     if ('letterSpacing' in ctx) ctx.letterSpacing = (size * .22).toFixed(1) + 'px';
     ctx.shadowColor = C(hot ? .8 : .5 * a); ctx.shadowBlur = hot ? 14 : 6; ctx.fillStyle = hot ? `rgba(255,250,240,${a.toFixed(3)})` : C(a);
     ctx.fillText(txt.toUpperCase(), x, y); ctx.shadowBlur = 0; if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
