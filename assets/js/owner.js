@@ -1707,7 +1707,12 @@
           try { await LC.auth.setPassword(p1.value); p1.value = p2.value = ''; out.replaceChildren(h('div', { class: 'okmsg' }, LC.mode === 'demo' ? 'Demo mode: nothing was changed.' : 'Password saved.')); } catch (e) { out.replaceChildren(h('div', { class: 'err' }, e.message)); }
         } }, 'Save password')));
   }
+  // The database writes this log on its own, so fetch it again each time the tab is opened.
+  // Otherwise a payment recorded a minute ago stays missing until the page is reloaded.
+  let auditFresh = false;
   function setActivity() {
+    if (auditFresh) auditFresh = false;
+    else load(['audit_log', 'profiles']).then(() => { if (UI.view === 'setup' && UI.setupTab === 'activity') { auditFresh = true; render(); } }).catch(() => { });
     const who = id => { const p = D.prof.get(id); return p ? (p.full_name || p.email) : (id ? 'Someone' : 'Client (online)'); };
     const desc = e => { const d = e.new_data || e.old_data || {}; switch (e.table_name) {
       case 'payments': return `${e.action === 'delete' ? 'Removed' : 'Recorded'} payment ${money(d.amount)} + ${money(d.tip)} tip (${d.method})`;
