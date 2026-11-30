@@ -552,3 +552,9 @@ img.ref-big { width: 160px; max-width: 100%; aspect-ratio: 4 / 5; object-fit: co
 @keyframes lc-spin { to { transform: rotate(360deg); } }
 /* Schedule: bookings not confirmed yet show the name in gold */
 .sr-main b.unconf { color: var(--gold-text); }
+
+/* Skip the Line request (drawer + booking modal) */
+.rush-head { display: grid; gap: 2px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--gold); background: var(--gold-soft); }
+.rush-head .rush-k { font: 700 .72rem/1 var(--body, inherit); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.rush-head b { font-size: 1.35rem; line-height: 1.2; }
+.rush-sum { display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--gold); background: var(--gold-soft); line-height: 1.4; }

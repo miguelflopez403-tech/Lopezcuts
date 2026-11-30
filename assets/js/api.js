@@ -130,6 +130,7 @@
         ready.then(() => {
           sb.channel('lc-appointments')
             .on('postgres_changes', { event: '*', schema: 'public', table: 'appointments' }, p => onChange(p))
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'rush_requests' }, p => onChange({ ...p, table: 'rush_requests' }))
             .subscribe();
         });
       },
@@ -181,7 +182,7 @@
 
     const STAFF = '00000000-0000-4000-8000-000000000001';
     const STAFF2 = '00000000-0000-4000-8000-000000000002';
-    const SVC = { first: 'svc-first', cut: 'svc-haircut', home: 'svc-hometown', beard: 'svc-beard', design: 'svc-design', touch: 'svc-touchup' };
+    const SVC = { first: 'svc-first', cut: 'svc-haircut', skip: 'svc-skip', home: 'svc-hometown', beard: 'svc-beard', design: 'svc-design', touch: 'svc-touchup' };
 
     function seed() {
       let s = 1402; const rnd = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -208,9 +209,10 @@
           { id: SVC.beard, name: 'Beard', description: 'Shape-up and lineup on the beard.', is_addon: true, duration_min: 0, price: 5, new_client_price: null, bookable: true, active: true, sort: 10 },
           { id: SVC.design, name: 'Design', description: 'Part, line or custom design.', is_addon: true, duration_min: 0, price: 5, new_client_price: null, bookable: false, active: false, sort: 11 },
           { id: SVC.touch, name: 'Touch-up', description: 'Small fixes after your appointment. Always free. Text to set it up.', is_addon: false, duration_min: 15, price: 0, new_client_price: null, bookable: false, active: true, sort: 20 },
-          { id: SVC.home, name: 'Hometown Haircut', description: 'For clients back home in the DMV (DC / Virginia). Book a day Miguel is in town.', is_addon: false, duration_min: 40, price: 25, new_client_price: null, first_visit_only: false, bookable: true, active: true, sort: 2 },
+          { id: SVC.skip, name: 'Skip the Line', description: 'Need a cut fast? Skip picking a time. Leave a note with when you need it by, and I\'ll reach out to lock in your time ASAP. Usually within 24 hours (72 max), sometimes the same day.', is_addon: false, duration_min: 40, price: 40, new_client_price: null, first_visit_only: false, bookable: true, active: true, sort: 2, on_request: true },
+          { id: SVC.home, name: 'Hometown Haircut', description: 'For clients back home in the DMV (DC / Virginia). Book a day Miguel is in town.', is_addon: false, duration_min: 40, price: 25, new_client_price: null, first_visit_only: false, bookable: true, active: true, sort: 3 },
         ],
-        clients: [], client_notes: [], appointments: [], payments: [], expenses: [],
+        clients: [], client_notes: [], appointments: [], payments: [], expenses: [], rush_requests: [],
         budgets: [{ category: 'Supplies', monthly_limit: 80 }, { category: 'Tools & equipment', monthly_limit: 60 }, { category: 'Marketing', monthly_limit: 25 }, { category: 'Software & fees', monthly_limit: 20 }],
         inventory: [
           { id: uuid(), name: 'Neck strips', unit: 'strips', qty: 140, per_cut: 1, per_addon: 0, reorder_at: 40 },
@@ -294,6 +296,12 @@
       let changed = ensureCodes() > 0;
       const st = db.settings[0]; if (st && st.referral_credit == null) { st.referral_credit = 0; changed = true; }
       if (!db.special_hours) { db.special_hours = []; changed = true; }
+      if (!db.rush_requests) { db.rush_requests = []; changed = true; }
+      if (!db.services.some(x => x.on_request)) {
+        db.services.forEach(x => { if (x.id === SVC.home && x.sort === 2) x.sort = 3; });
+        db.services.push({ id: SVC.skip, name: 'Skip the Line', description: 'Need a cut fast? Skip picking a time. Leave a note with when you need it by, and I\'ll reach out to lock in your time ASAP. Usually within 24 hours (72 max), sometimes the same day.', is_addon: false, duration_min: 40, price: 40, new_client_price: null, first_visit_only: false, bookable: true, active: true, sort: 2, on_request: true });
+        changed = true;
+      }
       // a sample cut card so the preview shows one
       if (!db.appointments.some(a => 'cut_notes' in a)) {
         const done = db.appointments.filter(a => a.status === 'completed').sort((x, y) => +new Date(y.starts_at) - +new Date(x.starts_at));
@@ -316,7 +324,7 @@
     function me() { const r = role(); return db.profiles.find(p => p.role === r && p.id === 'demo-' + r) || db.profiles[0]; }
     function guard(table, op) {
       const r = role();
-      if (r === 'employee' && MONEY.includes(table)) throw new ApiError('Your account doesn\'t have access to that.', 'forbidden');
+      if (r === 'employee' && (MONEY.includes(table) || table === 'rush_requests')) throw new ApiError('Your account doesn\'t have access to that.', 'forbidden');
       if (r !== 'owner' && OWNER_ONLY.includes(table)) throw new ApiError('Your account doesn\'t have access to that.', 'forbidden');
       if (r === 'employee' && op !== 'select' && ['settings', 'services', 'staff', 'inventory', 'reviews', 'portfolio_items', 'profiles'].includes(table)) throw new ApiError('Your account doesn\'t have access to that.', 'forbidden');
       if (table === 'profiles' && op !== 'select' && r !== 'owner') throw new ApiError('Only the owner can change team access.', 'forbidden');
@@ -513,6 +521,39 @@
         const c = digits.length === 10 ? db.clients.find(x => String(x.phone || '').replace(/\D/g, '').slice(-10) === digits && db.appointments.some(a => a.client_id === x.id && a.status === 'completed')) : null;
         db.reviews.unshift({ id: uuid(), appointment_id: null, client_id: c ? c.id : null, rating: p_rating, body, display_name: name, label: c ? 'Verified Client' : 'Client', source: 'site', status: 'pending', reply: '', created_at: new Date().toISOString() });
         commit('reviews'); return { ok: true };
+      },
+      request_rush({ p_name, p_phone, p_email, p_service_id, p_addon_ids, p_need_by, p_note }) {
+        const s = S(); if (!s.booking_open) fail(`Online booking is paused right now. Please DM @lopezcuts.dmv on Instagram to book.`);
+        const name = String(p_name || '').trim(); if (name.length < 2 || name.length > 80) fail('Please enter your full name.');
+        const phone = normPhone(p_phone); if (!phone) fail('Please enter a valid phone number.');
+        const email = String(p_email || '').trim().toLowerCase() || null; if (!email) fail('Please enter your email so we can send your confirmation.'); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail('That email address doesn\'t look right.');
+        const today = T.today();
+        if (!p_need_by) fail('Pick the day you need your cut by.');
+        if (p_need_by < today) fail('That day already passed. Pick the day you need your cut by.');
+        if (p_need_by > T.addDays(today, s.booking_window_days)) fail(`Pick a day in the next ${s.booking_window_days} days, or book a regular time instead.`);
+        const note = String(p_note || '').trim(); if (note.length > 500) fail('Please keep your note under 500 characters.');
+        const svc = db.services.find(x => x.id === p_service_id && x.active && x.bookable && !x.is_addon && x.on_request); if (!svc) fail('Please choose a service.');
+        const ad = addonInfo(p_addon_ids);
+        let c = db.clients.find(x => x.phone === phone);
+        if (!c) { c = { id: uuid(), full_name: name, phone, email, birthday: null, notes: '', tags: [], marketing_opt_in: false, blocked: false, source: 'online', created_by: null, created_at: new Date().toISOString() }; c.ref_code = newRefCode(); c.ref_credits_used = 0; db.clients.push(c); }
+        else { if (c.blocked) fail(`Online booking isn't available for this number. Please DM @lopezcuts.dmv on Instagram to book.`); if (!c.email) c.email = email; }
+        if (db.rush_requests.some(r => r.client_id === c.id && r.status === 'open')) fail('You already asked to skip the line. Miguel got it and will reach out soon.');
+        const active = db.appointments.filter(a => a.client_id === c.id && ['booked', 'confirmed'].includes(a.status) && new Date(a.starts_at) > Date.now()).length;
+        if (active >= s.max_active_bookings) fail(`You already have ${active} upcoming bookings. DM @lopezcuts.dmv on Instagram if you need another.`);
+        const r = { id: uuid(), client_id: c.id, service_id: svc.id, addon_ids: ad.ids, price: +svc.price + ad.price, need_by: p_need_by, note, contact_email: email, status: 'open', appointment_id: null, created_at: new Date().toISOString(), notified_at: null, handled_at: null };
+        db.rush_requests.push(r); commit('rush_requests');
+        return { id: r.id, price: r.price, need_by: r.need_by, service: svc.name, addons: ad.names, first_name: name.split(' ')[0], status: 'open' };
+      },
+      schedule_rush({ p_id, p_staff_id, p_starts_at, p_price, p_force }) {
+        if (!isAdmin()) fail('Not allowed.');
+        const r = db.rush_requests.find(x => x.id === p_id); if (!r) fail('That request is gone.');
+        if (r.status !== 'open') fail('That request was already handled.');
+        const id = RPC.staff_book({ p_client_id: r.client_id, p_service_id: r.service_id, p_addon_ids: r.addon_ids, p_staff_id, p_starts_at, p_price: p_price ?? r.price, p_note: '', p_force, p_source: 'manual' });
+        const a = db.appointments.find(x => x.id === id);
+        const by = r.need_by ? 'Skip the Line, needs it by ' + T.dayLabel(r.need_by, { weekday: 'long', month: 'short', day: 'numeric' }) + '. ' : '';
+        a.contact_email = r.contact_email; a.client_message = (by + (r.note || '')).trim();
+        Object.assign(r, { status: 'scheduled', appointment_id: id, handled_at: new Date().toISOString() });
+        commit('rush_requests'); commit('appointments'); return id;
       },
       staff_book({ p_client_id, p_name, p_phone, p_email, p_service_id, p_addon_ids, p_staff_id, p_starts_at, p_price, p_note, p_force, p_source }) {
         if (!isStaff()) fail('Not allowed.');

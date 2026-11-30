@@ -227,6 +227,8 @@
     expenses: () => isAdmin() ? LC.list('expenses', { gte: { spent_on: since().slice(0, 10) }, order: 'spent_on', asc: false }) : [],
     budgets: () => isAdmin() ? LC.list('budgets', { order: 'category' }) : [],
     sms_outbox: () => isAdmin() ? LC.list('sms_outbox', { order: 'created_at', asc: false, limit: 60 }).catch(() => []) : [],
+    // Skip the Line requests (owner and managers only)
+    rush_requests: () => isAdmin() ? LC.list('rush_requests', { order: 'created_at', asc: false, limit: 60 }).catch(() => []) : [],
     profiles: () => LC.list('profiles', { order: 'email' }),
     staff_invites: () => isOwner() ? LC.list('staff_invites', { order: 'created_at', asc: false }) : [],
     audit_log: () => isOwner() ? LC.list('audit_log', { order: 'at', asc: false, limit: 150 }) : [],
@@ -319,6 +321,7 @@
     UI.view = allowed().some(v => v.id === want) ? want : 'today';
     renderNav(); render(); renderBanner(); lastSaved = 0; touch(); offerRemember();
     LC.realtime(p => {
+      if (p.table === 'rush_requests') { if (p.eventType === 'INSERT') toast('New Skip the Line request. It\'s in Heads up.'); refresh(['rush_requests', 'clients']); return; }
       if (p.eventType === 'INSERT' && p.new?.source === 'online') toast(`New online booking: ${T.date(p.new.starts_at)} at ${T.time(p.new.starts_at)}`);
       refresh(['appointments', 'clients', 'sms_outbox']);
     });
@@ -571,6 +574,12 @@
     const cats = [];
     const add = (key, title, items, always = true) => { if (always || items.length) cats.push({ key, title, items }); };
 
+    const rush = (D.rush_requests || []).filter(r => r.status === 'open').sort(by('created_at'));
+    if (isAdmin()) add('rush', 'Skip the Line requests', rush.map(r => {
+      const note = String(r.note || '').replace(REF_RE, '').trim();
+      return ['warn', `${who(r)} needs a cut by ${needByLabel(r.need_by)}. ${rushClock(r)}${note ? ` "${note.slice(0, 90)}${note.length > 90 ? '…' : ''}"` : ''}`, 'Find a time', () => openRush(r)];
+    }));
+
     add('confirm', 'New bookings to confirm', D.appointments.filter(a => a.status === 'booked' && +new Date(a.starts_at) > now).sort(by('starts_at'))
       .map(a => ['warn', `${who(a)}: ${svcName(a)}, ${whenLabel(a.starts_at)}.`, 'Confirm', () => setStatus(a, 'confirmed')]));
 
@@ -621,6 +630,33 @@
           h('div', { class: 'stack heads-body' }, c.items.length ? c.items.map(row) : [h('p', { class: 'muted small' }, 'Nothing here right now.')]));
         return d;
       })));
+  }
+  // ---- Skip the Line ----
+  const needByLabel = d => d ? (d === T.today() ? 'today' : d === T.addDays(T.today(), 1) ? 'tomorrow' : T.dayLabel(d, { weekday: 'short', month: 'short', day: 'numeric' })) : 'soon';
+  const agoLabel = t => { const m = Math.max(0, Math.round((Date.now() - new Date(t)) / 6e4)); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
+  // you promised a time within 72 hours of the request
+  const rushClock = r => { const left = Math.round((new Date(r.created_at).getTime() + 72 * 36e5 - Date.now()) / 36e5); return `Asked ${agoLabel(r.created_at)}${left > 0 ? `, ${left}h left of 72.` : ', past 72h.'}`; };
+  function openRush(r) {
+    r = (D.rush_requests || []).find(x => x.id === r.id) || r;
+    const c = client(r.client_id); const st = D.stats.get(r.client_id);
+    const note = msgOf({ client_message: r.note }); const ref = refOf({ client_message: r.note });
+    const svcLabel = [D.svc.get(r.service_id)?.name || 'Skip the Line', ...(r.addon_ids || []).map(id => D.svc.get(id)?.name).filter(Boolean)].join(' + ');
+    const sms = smsHref(c.phone, `Hey ${firstName(c.full_name)}! Got your Skip the Line request. I can get you in `);
+    const open = r.status === 'open';
+    drawer('Skip the Line', [
+      h('div', { class: 'rush-head' }, h('span', { class: 'rush-k' }, 'Needs it by'), h('b', {}, needByLabel(r.need_by).replace(/^./, x => x.toUpperCase())), h('span', { class: 'muted small' }, rushClock(r))),
+      h('button', { class: 'picked', type: 'button', style: 'cursor:pointer;text-align:left', onclick: () => openClient(c.id) }, h('span', { class: 'avatar' }, initials(c.full_name)), h('span', { style: 'flex:1;min-width:0' }, h('b', {}, c.full_name), h('br'), h('span', { class: 'small muted' }, `${st ? st.visits : 0} visits · ${fmtPhone(c.phone) || 'no phone'}`)), icon('right')),
+      h('div', { class: 'row' }, sms ? h('a', { class: 'btn sm', href: sms }, icon('msg'), 'Text') : null, c.phone ? h('button', { class: 'btn sm', type: 'button', onclick: () => copy(fmtPhone(c.phone)) }, icon('copy'), 'Copy number') : null),
+      h('dl', { class: 'dl' },
+        h('dt', {}, 'Service'), h('dd', {}, svcLabel),
+        h('dt', {}, 'Price'), h('dd', {}, money(r.price)),
+        h('dt', {}, 'Client wrote'), h('dd', {}, note || 'No note, just the day.'),
+        ref ? [h('dt', {}, 'Reference photo'), h('dd', {}, h('a', { href: ref, target: '_blank', rel: 'noopener' }, h('img', { class: 'ref-big', src: ref, alt: 'Client reference photo' })))] : null,
+        h('dt', {}, 'Asked'), h('dd', {}, `${T.date(r.created_at)} at ${T.time(r.created_at)}`)),
+      open ? h('button', { class: 'btn gold block', type: 'button', onclick: () => { drawerEl.close(); openNewBooking({ rush: r, clientId: r.client_id, day: T.today() }); } }, icon('cal'), 'Book a time') : h('p', { class: 'hint' }, r.status === 'scheduled' ? 'Booked. It\'s on your Schedule.' : 'Closed.'),
+      open ? h('p', { class: 'hint' }, 'Booking it sends them the usual "You\'re booked" email, then the reminder the day before.') : null,
+      open ? armBtn('Close without booking', async () => { await run(() => LC.update('rush_requests', r.id, { status: 'closed', handled_at: new Date().toISOString() }), 'Request closed'); drawerEl.close(); refresh(['rush_requests']); }, 'btn sm ghost danger', 'Tap again to close') : null,
+    ]);
   }
   function openStale(list) {
     drawer('Open past bookings', [h('p', { class: 'hint' }, 'These visits already happened but were never checked out.'), h('div', { class: 'list' }, list.sort(by('starts_at', -1)).map(a => h('div', { class: 'li' }, h('div', { class: 'main' }, h('div', { class: 't' }, client(a.client_id).full_name), h('div', { class: 's' }, `${T.date(a.starts_at)} ${T.time(a.starts_at)} · ${svcName(a)}`)),
@@ -780,7 +816,8 @@
   function openNewBooking(pre = {}) {
     const staffChoices = isAdmin() ? D.staff.filter(s => s.active) : D.staff.filter(s => s.id === ME.staff_id);
     if (!staffChoices.length) { toast(isAdmin() ? 'Add a barber in Settings → Team first.' : 'Your login isn\'t linked to a chair yet. Ask the owner.'); return; }
-    const B = { clientId: pre.clientId || null, newClient: !pre.clientId, serviceId: (D.services.find(s => !s.is_addon && s.active && s.bookable) || D.services.find(s => !s.is_addon))?.id, addons: new Set(), staffId: pre.staffId || (UI.calStaff !== 'all' && staffChoices.some(s => s.id === UI.calStaff) ? UI.calStaff : staffChoices[0].id), day: pre.day || T.today(), slot: null, custom: pre.time || '', walkIn: false, priceTouched: false };
+    const rush = pre.rush || null;
+    const B = { clientId: pre.clientId || null, newClient: !pre.clientId, serviceId: rush?.service_id || (D.services.find(s => !s.is_addon && s.active && s.bookable && !s.on_request) || D.services.find(s => !s.is_addon))?.id, addons: new Set(rush?.addon_ids || []), staffId: pre.staffId || (UI.calStaff !== 'all' && staffChoices.some(s => s.id === UI.calStaff) ? UI.calStaff : staffChoices[0].id), day: pre.day || T.today(), slot: null, custom: pre.time || '', walkIn: false, priceTouched: false };
     const nm = h('input', { id: 'nbName', placeholder: 'Client name', autocomplete: 'off' });
     const ph = h('input', { id: 'nbPhone', type: 'tel', placeholder: '(801) 555-1234', autocomplete: 'off' });
     const em = h('input', { id: 'nbEmail', type: 'email', placeholder: 'For their confirmation email' });
@@ -796,13 +833,13 @@
     const dur = () => (svc()?.duration_min || 40) + sum(addonObjs(), x => x.duration_min);
     const isNew = () => !B.clientId || !(D.stats.get(B.clientId)?.visits > 0);
     const autoPrice = () => (isNew() && svc()?.new_client_price != null ? +svc().new_client_price : +(svc()?.price || 0)) + sum(addonObjs(), x => x.price);
-    const paintPrice = () => { if (!B.priceTouched) priceIn.value = autoPrice(); };
+    const paintPrice = () => { if (!B.priceTouched) priceIn.value = rush ? +rush.price : autoPrice(); };
     priceIn.addEventListener('input', () => { B.priceTouched = true; });
 
     function paintClient() {
       if (B.clientId) {
         const c = client(B.clientId); const st = D.stats.get(B.clientId);
-        clientBox.replaceChildren(h('div', { class: 'picked' }, h('span', { class: 'avatar' }, initials(c.full_name)), h('span', { style: 'flex:1;min-width:0' }, h('b', {}, c.full_name), h('br'), h('span', { class: 'small muted' }, `${fmtPhone(c.phone)} · ${st?.visits || 0} visits`)), h('button', { class: 'btn sm', type: 'button', onclick: () => { B.clientId = null; paintClient(); paintPrice(); } }, 'Change')));
+        clientBox.replaceChildren(h('div', { class: 'picked' }, h('span', { class: 'avatar' }, initials(c.full_name)), h('span', { style: 'flex:1;min-width:0' }, h('b', {}, c.full_name), h('br'), h('span', { class: 'small muted' }, `${fmtPhone(c.phone)} · ${st?.visits || 0} visits`)), rush ? null : h('button', { class: 'btn sm', type: 'button', onclick: () => { B.clientId = null; paintClient(); paintPrice(); } }, 'Change')));
         return;
       }
       const q = h('input', { id: 'nbSearch', placeholder: 'Search clients by name or phone', autocomplete: 'off' });
@@ -820,6 +857,7 @@
     function paintSvc() {
       const mains = D.services.filter(s => !s.is_addon && s.active);
       const adds = D.services.filter(s => s.is_addon && s.active);
+      if (rush) { svcBox.replaceChildren(h('div', { class: 'rush-sum' }, h('b', {}, 'Skip the Line · needs it by ' + needByLabel(rush.need_by)), msgOf({ client_message: rush.note }) ? h('span', {}, '"' + msgOf({ client_message: rush.note }) + '"') : null, h('span', { class: 'muted small' }, [D.svc.get(rush.service_id)?.name || 'Skip the Line', ...(rush.addon_ids || []).map(id => D.svc.get(id)?.name).filter(Boolean)].join(' + ') + ' · ' + dur() + ' min'))); return; }
       svcBox.replaceChildren(
         field('Service', h('select', { id: 'nbSvc', onchange: e => { B.serviceId = e.target.value; paintPrice(); loadSlots(); } }, mains.map(s => h('option', { value: s.id, selected: s.id === B.serviceId }, `${s.name} · ${s.new_client_price != null ? money(s.new_client_price) + '/' : ''}${money(s.price)} · ${s.duration_min} min`)))),
         adds.length ? h('div', { class: 'f' }, 'Add-ons', h('div', { class: 'chips' }, adds.map(a => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(B.addons.has(a.id)), onclick: e => { B.addons.has(a.id) ? B.addons.delete(a.id) : B.addons.add(a.id); e.currentTarget.setAttribute('aria-pressed', String(B.addons.has(a.id))); paintPrice(); loadSlots(); } }, `${a.name} +${money(a.price)}`)))) : null,
@@ -873,6 +911,11 @@
       if (!B.clientId && ph.value && !normPhone(ph.value)) { err.replaceChildren(h('div', { class: 'err' }, 'That phone number doesn\'t look right.')); return; }
       submit.disabled = true;
       try {
+        if (rush) {
+          await LC.rpc('schedule_rush', { p_id: rush.id, p_staff_id: B.staffId, p_starts_at: start.toISOString(), p_price: priceIn.value === '' ? null : +priceIn.value, p_force: !!(isAdmin() && B.custom && (B.anyTime || !B.slot)) });
+          modalEl.close(); toast(`Booked ${firstName(client(rush.client_id).full_name)} ${T.date(start)} at ${T.time(start)}`);
+          await refresh(['appointments', 'clients', 'rush_requests']); return;
+        }
         const id = await LC.rpc('staff_book', { p_client_id: B.clientId, p_name: nm.value.trim(), p_phone: ph.value, p_email: em.value, p_service_id: B.serviceId, p_addon_ids: [...B.addons], p_staff_id: B.staffId, p_starts_at: start.toISOString(), p_price: priceIn.value === '' ? null : +priceIn.value, p_note: noteIn.value, p_force: !!(isAdmin() && B.custom && (B.anyTime || !B.slot)), p_source: B.walkIn ? 'walk_in' : 'manual' });
         if (B.walkIn) await LC.rpc('complete_appointment', { p_id: id, p_amount: +priceIn.value || 0, p_tip: +tipIn.value || 0, p_method: methodSel.value, p_note: '' });
         modalEl.close(); toast(B.walkIn ? 'Walk-in logged' : `Booked ${T.date(start)} at ${T.time(start)}`);
@@ -881,7 +924,8 @@
       finally { submit.disabled = false; }
     } }, 'Book appointment');
     paintClient(); paintSvc(); paintPrice(); if (isAdmin()) setAny(false);
-    modal('New booking', [clientBox, svcBox, walk, isAdmin() ? modeBox : null, slotBox, h('div', { class: 'row' }, field('Price', priceIn, 'First-visit price applies to new clients'), field('Note', noteIn)), payBox, err, submit], { wide: true });
+    if (rush) submit.textContent = 'Book it and email them';
+    modal(rush ? 'Book Skip the Line' : 'New booking', [clientBox, svcBox, rush ? null : walk, isAdmin() ? modeBox : null, slotBox, h('div', { class: 'row' }, field('Price', priceIn, rush ? 'Skip the Line price' : 'First-visit price applies to new clients'), rush ? null : field('Note', noteIn)), payBox, err, submit], { wide: true });
     if (!isAdmin()) loadSlots();
   }
 
@@ -1699,15 +1743,15 @@
     const row = sv => {
       const f = { name: h('input', { class: 'inp', value: sv.name, style: 'width:140px', 'aria-label': 'Name' }), price: h('input', { class: 'inp', type: 'number', min: '0', step: '1', value: String(+sv.price), 'aria-label': 'Price' }), new_client_price: h('input', { class: 'inp', type: 'number', min: '0', step: '1', value: sv.new_client_price == null ? '' : String(+sv.new_client_price), placeholder: '—', 'aria-label': 'First visit price' }), duration_min: h('input', { class: 'inp', type: 'number', min: '0', step: '5', value: String(sv.duration_min), 'aria-label': 'Minutes' }), description: h('input', { class: 'inp', value: sv.description, style: 'width:240px', 'aria-label': 'Description' }) };
       const ck = k => h('input', { type: 'checkbox', checked: sv[k], 'aria-label': k, 'data-k': k });
-      const checks = { first_visit_only: ck('first_visit_only'), is_addon: ck('is_addon'), bookable: ck('bookable'), active: ck('active') };
-      return h('tr', {}, h('td', {}, f.name), h('td', {}, f.description), h('td', {}, f.price), h('td', {}, f.new_client_price), h('td', {}, f.duration_min), h('td', {}, checks.first_visit_only), h('td', {}, checks.is_addon), h('td', {}, checks.bookable), h('td', {}, checks.active),
+      const checks = { first_visit_only: ck('first_visit_only'), is_addon: ck('is_addon'), bookable: ck('bookable'), on_request: ck('on_request'), active: ck('active') };
+      return h('tr', {}, h('td', {}, f.name), h('td', {}, f.description), h('td', {}, f.price), h('td', {}, f.new_client_price), h('td', {}, f.duration_min), h('td', {}, checks.first_visit_only), h('td', {}, checks.is_addon), h('td', {}, checks.bookable), h('td', {}, checks.on_request), h('td', {}, checks.active),
         h('td', {}, h('div', { class: 'row', style: 'flex-wrap:nowrap' }, h('button', { class: 'btn sm', type: 'button', onclick: async () => {
-          await run(() => LC.update('services', sv.id, { name: f.name.value.trim(), description: f.description.value, price: +f.price.value || 0, new_client_price: f.new_client_price.value === '' ? null : +f.new_client_price.value, duration_min: parseInt(f.duration_min.value, 10) || 0, first_visit_only: checks.first_visit_only.checked, is_addon: checks.is_addon.checked, bookable: checks.bookable.checked, active: checks.active.checked }), 'Saved'); refresh(['services']);
+          await run(() => LC.update('services', sv.id, { name: f.name.value.trim(), description: f.description.value, price: +f.price.value || 0, new_client_price: f.new_client_price.value === '' ? null : +f.new_client_price.value, duration_min: parseInt(f.duration_min.value, 10) || 0, first_visit_only: checks.first_visit_only.checked, is_addon: checks.is_addon.checked, bookable: checks.bookable.checked, ...('on_request' in sv ? { on_request: checks.on_request.checked } : {}), active: checks.active.checked }), 'Saved'); refresh(['services']);
         } }, 'Save'), armBtn('✕', async () => { await run(() => LC.update('services', sv.id, { active: false, bookable: false }), 'Turned off (kept for history)'); refresh(['services']); }, 'btn sm ghost danger', 'Turn off?'))));
     };
     return h('div', { class: 'stack' },
-      h('p', { class: 'hint' }, 'Changes show on the public site right away. "New clients only" means only people who have never been in can book it online (like First Time Haircut). "First visit" is an optional lower price for new clients on any service. Add-ons attach to a main service. Turn off "Online" to list a service without letting people book it.'),
-      h('div', { class: 'tbl-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Description', 'Price', 'First visit', 'Minutes', 'New clients only', 'Add-on', 'Online', 'Active', ''].map(t => h('th', {}, t)))), h('tbody', {}, rows.map(row)))),
+      h('p', { class: 'hint' }, 'Changes show on the public site right away. "New clients only" means only people who have never been in can book it online (like First Time Haircut). "First visit" is an optional lower price for new clients on any service. Add-ons attach to a main service. Turn off "Online" to list a service without letting people book it. "Skip the Line" means no time picker: clients say when they need it by, you get an alert, and you book the time from Heads up.'),
+      h('div', { class: 'tbl-wrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Description', 'Price', 'First visit', 'Minutes', 'New clients only', 'Add-on', 'Online', 'Skip the Line', 'Active', ''].map(t => h('th', {}, t)))), h('tbody', {}, rows.map(row)))),
       h('button', { class: 'btn', type: 'button', style: 'justify-self:start', onclick: async () => { await run(() => LC.insert('services', { name: 'New service', description: '', is_addon: false, duration_min: 30, price: 0, new_client_price: null, bookable: false, active: true, sort: rows.length * 10 }), 'Added. Fill it in and save.'); refresh(['services']); } }, icon('plus'), 'Add service'));
   }
   const ZONES = [['America/Denver', 'Utah (Mountain time)'], ['America/New_York', 'Virginia / DC (Eastern time)'], ['America/Chicago', 'Central time'], ['America/Phoenix', 'Arizona'], ['America/Los_Angeles', 'Pacific time']];
