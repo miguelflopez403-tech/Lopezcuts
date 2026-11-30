@@ -434,13 +434,13 @@
     const chair = h('section', { class: 'card' }, h('div', { class: 'card-h' }, h('div', {}, h('h2', {}, 'Today\'s chair'), h('div', { class: 'sub' }, greeting)), h('button', { class: 'btn sm', type: 'button', onclick: () => go('calendar') }, icon('cal'), 'Calendar')), tl);
     // On a phone, who's next comes first and the numbers move to the bottom.
     if (isPhone()) return [
-      h('div', { class: 'section-gap' }, nextUpCard(), chair, confirmationsCard(), textsCard(), headsUpCard()),
+      h('div', { class: 'section-gap' }, nextUpCard(), chair, headsUpCard()),
       h('div', { class: 'kpis', style: 'margin-top:18px' }, kpis),
     ];
     return [
       h('div', { class: 'kpis' }, kpis),
       h('div', { class: 'grid2' }, chair,
-        h('div', { class: 'section-gap' }, nextUpCard(), confirmationsCard(), textsCard(), headsUpCard())),
+        h('div', { class: 'section-gap' }, nextUpCard(), headsUpCard())),
     ];
   }
   function apptCard(a, cls) {
@@ -1597,8 +1597,8 @@
     const stPill = st => h('span', { class: 'pill plain ' + ({ sent: 'completed', failed: 'no_show', sending: 'booked' }[st] || '') }, { sent: 'Sent', failed: 'Failed', sending: 'Sending', skipped: 'Skipped' }[st] || st);
     return h('div', { class: 'grid2' },
       h('section', { class: 'card stack' }, h('h2', {}, 'Client texts'),
-        h('p', { class: 'hint' }, 'New bookings get an automatic confirmation email, so no booking text is lined up for you. Texts cover when you cancel or move an appointment, and a thank-you after their cut (rebook, refer a friend, leave a review). Clients who cancel themselves are not texted.'),
-        opt('manual', 'I send them from my phone (free)', 'Texts line up on your Today page. Send them at the end of the day with one tap each.'),
+        h('p', { class: 'hint' }, 'Clients get automatic emails when they book, the day before, when a time moves or is cancelled, and a thank-you after checkout. The only text you send is the day-of text, from the Text button in Today\'s chair.'),
+        opt('manual', 'I send them from my phone (free)', 'Tap Text on a cut in Today\'s chair to send the day-of text.'),
         opt('auto', 'Send automatically (Twilio, about $3–6/month)', 'Needs a Twilio account. See TEXTS-SETUP.md. Thank-yous go out the day after at the time below.'),
         opt('off', 'Off', 'No client texts.'),
         field('Automatic thank-you time', hour, 'Only used in automatic mode'),
