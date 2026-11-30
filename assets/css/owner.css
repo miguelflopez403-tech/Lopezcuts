@@ -545,3 +545,10 @@ img.ref-big { width: 160px; max-width: 100%; aspect-ratio: 4 / 5; object-fit: co
 .heads-cat > summary .ic { transition: transform .2s ease; opacity: .6; }
 .heads-cat[open] > summary .ic { transform: rotate(90deg); }
 .heads-body { padding: 0 10px 10px; }
+
+/* Refresh button in the top bar */
+.top-refresh { width: 40px; height: 40px; }
+.top-refresh.spin .ic { animation: lc-spin .8s linear infinite; }
+@keyframes lc-spin { to { transform: rotate(360deg); } }
+/* Schedule: bookings not confirmed yet show the name in gold */
+.sr-main b.unconf { color: var(--gold-text); }

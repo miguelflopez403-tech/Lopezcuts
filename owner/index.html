@@ -48,7 +48,7 @@
   <symbol id="i-dn" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-cake" viewBox="0 0 24 24"><path d="M4 21h16v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8ZM4 16c2 1.5 3 1.5 4 0s2-1.5 4 0 3 1.5 4 0 2-1.5 4 0M12 11V7M12 4.5v.1"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
-  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
 </svg>
 
@@ -75,6 +75,7 @@
         <span class="top-date" id="topDate"></span>
       </div>
       <div class="top-right">
+        <button class="icon-btn top-refresh" type="button" id="refreshBtn" aria-label="Refresh" title="Refresh"><svg class="ic"><use href="#i-refresh"/></svg></button>
         <label class="search" for="globalSearch"><svg class="ic"><use href="#i-search"/></svg><input id="globalSearch" type="search" placeholder="Find a client" autocomplete="off"></label>
         <button class="btn gold" type="button" id="newBooking"><svg class="ic"><use href="#i-plus"/></svg><span>New booking</span></button>
       </div>

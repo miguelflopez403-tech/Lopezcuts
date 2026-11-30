@@ -365,6 +365,13 @@
     catch (e) { console.error(e); $('#view').replaceChildren(h('div', { class: 'err' }, 'This page hit an error: ' + e.message)); }
   }
   $('#newBooking').addEventListener('click', () => openNewBooking());
+  // Refresh: reloads everything from the database without reloading the app
+  $('#refreshBtn').addEventListener('click', async e => {
+    const b = e.currentTarget; if (b.classList.contains('spin')) return;
+    b.classList.add('spin');
+    try { await refresh(); toast('Up to date'); } catch (err) { toast('Couldn\'t refresh. Check your connection.'); }
+    finally { b.classList.remove('spin'); }
+  });
   $('#fabNew').addEventListener('click', () => openNewBooking());
   const gs = $('#globalSearch');
   gs.addEventListener('keydown', e => { if (e.key === 'Enter') { UI.clientQ = gs.value; go('clients'); } });
@@ -933,7 +940,7 @@
           const c = client(a.client_id); const end = +new Date(a.ends_at); const isNow = +new Date(a.starts_at) <= now && end > now;
           return h('button', { class: 'sched-row' + (end < now ? ' done' : '') + (isNow ? ' now' : ''), type: 'button', onclick: () => openAppt(a) },
             h('span', { class: 'sr-time' }, T.time(a.starts_at)),
-            h('span', { class: 'sr-main' }, h('b', {}, c.full_name), h('span', {}, svcName(a) + (a.new_client ? ' · first visit' : ''))),
+            h('span', { class: 'sr-main' }, h('b', { class: a.status === 'booked' ? 'unconf' : null, title: a.status === 'booked' ? 'Not confirmed yet' : null }, c.full_name), h('span', {}, svcName(a) + (a.new_client ? ' · first visit' : ''))),
             h('span', { class: 'sr-right' }, isAdmin() ? h('b', {}, money(a.price)) : null, a.status !== 'booked' ? pill(a.status) : null));
         })) : h('button', { class: 'sched-open', type: 'button', onclick: () => openNewBooking({ day: d }) }, working && !oStaff ? 'Open · tap to add a booking' : 'Tap to add a booking'));
     };
@@ -1071,7 +1078,7 @@
       const c = client(a.client_id);
       return h('button', { class: 'sched-row' + (+new Date(a.ends_at) < Date.now() ? ' done' : ''), type: 'button', onclick: () => openAppt(a) },
         h('span', { class: 'sr-time' }, T.time(a.starts_at)),
-        h('span', { class: 'sr-main' }, h('b', {}, c.full_name), h('span', {}, svcName(a) + (a.new_client ? ' · first visit' : ''))),
+        h('span', { class: 'sr-main' }, h('b', { class: a.status === 'booked' ? 'unconf' : null, title: a.status === 'booked' ? 'Not confirmed yet' : null }, c.full_name), h('span', {}, svcName(a) + (a.new_client ? ' · first visit' : ''))),
         h('span', { class: 'sr-right' }, isAdmin() ? h('b', {}, money(a.price)) : null, a.status !== 'booked' ? pill(a.status) : null));
     })) : h('div', { class: 'empty' }, x.working ? 'No bookings yet.' : 'No bookings.');
     let open = null;
