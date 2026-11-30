@@ -12,7 +12,7 @@
 // Email alerts: add the secret RESEND_API_KEY (from resend.com). The address and on/off
 // switches are in the dashboard (Settings → Notifications).
 // Client emails: when a client gave an email, they get a confirmation (and an update if the
-// booking is moved or cancelled). These only send once the secret EMAIL_FROM is set to an
+// booking is moved or cancelled, and a thank-you once you check them out). These only send once the secret EMAIL_FROM is set to an
 // address on a domain verified in Resend, e.g. "Lopez Cuts <bookings@lopezcuts.com>".
 // Reminder emails: the database calls this hourly with { cron: 'reminders' } when an appointment
 // is 12 to 24 hours away. { cron: 'links' } works the same way for booking links clients ask for.
@@ -145,6 +145,7 @@ Deno.serve(async (req) => {
   else if (payload.type === 'UPDATE' && a.status === 'cancelled' && payload.old_record?.status !== 'cancelled' && fresh(a.cancelled_at)) kind = 'cancelled';
   else if (payload.type === 'UPDATE' && ['booked', 'confirmed'].includes(a.status) && payload.old_record?.starts_at && new Date(payload.old_record.starts_at).getTime() !== new Date(a.starts_at).getTime() && new Date(payload.record?.starts_at).getTime() === new Date(a.starts_at).getTime()) kind = 'moved';
   else if (payload.type === 'UPDATE' && a.status === 'confirmed' && payload.old_record?.status !== 'confirmed' && fresh(a.confirmed_at)) kind = 'confirmed';
+  else if (payload.type === 'UPDATE' && a.status === 'completed' && payload.old_record?.status !== 'completed' && fresh(a.completed_at)) kind = 'completed';
   if (!kind) return json({ skipped: 'nothing to notify' });
 
   // once per appointment per kind
@@ -154,9 +155,18 @@ Deno.serve(async (req) => {
 
   const [{ data: st }, { data: c }, { data: svc }] = await Promise.all([
     sb.from('settings').select('*').eq('id', 1).maybeSingle(),
-    sb.from('clients').select('full_name, email').eq('id', a.client_id).maybeSingle(),
+    sb.from('clients').select('full_name, email, ref_code').eq('id', a.client_id).maybeSingle(),
     sb.from('services').select('name').eq('id', a.service_id).maybeSingle(),
   ]);
+  // checked out: the client gets a thank-you email (no phone alert, you're the one who checked them out)
+  if (kind === 'completed') {
+    let clientEmail = 'off';
+    if (st?.email_clients !== false) {
+      try { clientEmail = await sendClientEmail('completed', a, c, svc?.name ?? 'Haircut', st, ''); }
+      catch (e: any) { clientEmail = 'failed: ' + String(e?.message || e).slice(0, 160); }
+    }
+    return json({ kind, clientEmail });
+  }
   const spNow = await specialFor(sb, a.staff_id, a.starts_at, st).catch(() => ({ tz: st?.timezone || 'America/Denver', place: '', tag: '' }));
   const fmt = (t: string) => new Date(t).toLocaleString('en-US', { timeZone: spNow.tz, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + spNow.tag;
   const when = fmt(a.starts_at);
@@ -267,17 +277,25 @@ async function sendClientEmail(kind: string, a: any, c: any, service: string, st
     moved: { subject: `New time: ${day} at ${t(a.starts_at)}`, head: 'Your appointment moved', lead: oldWhen ? `It was ${oldWhen}. Here is your new time.` : 'Here is your new time.', btn: 'View or change my booking', href: link },
     link: { subject: `Your booking link: ${day} at ${t(a.starts_at)}`, head: 'Change or cancel your appointment', lead: `Hi ${first}, you asked for your booking link. Tap the button to change your time or cancel. If this wasn't you, you can ignore this email.`, btn: 'Change or cancel my booking', href: link },
     reminder: { subject: `Reminder: your cut is ${day} at ${t(a.starts_at)}`, head: `See you soon, ${first}!`, lead: 'A quick reminder about your appointment.', btn: 'View or change my booking', href: link },
+    completed: { subject: `Thanks for coming in, ${first}!`, head: `Thanks for coming in, ${first}!`, lead: 'Hope you love the cut. Most cuts look best rebooked in 3 to 4 weeks, and your booking page lets you book the same cut again in one tap. If you have a minute, a quick review there helps me a lot.', btn: 'Rebook or leave a review', href: link },
     cancelled: { subject: `Cancelled: ${day} at ${t(a.starts_at)}`, head: 'Your appointment was cancelled', lead: byClient ? 'You cancelled this appointment. Book a new time whenever you\'re ready.' : `Sorry, Miguel had to cancel this appointment.${a.cancel_reason ? ' Note: ' + String(a.cancel_reason).slice(0, 200) : ''}`, btn: 'Book a new time', href: site + '/#book' },
   } as Record<string, Record<string, string>>)[kind];
   if (!copy) return 'off';
-  const rows = [['When', `${day}, ${time}`], ['Service', service], ...(price && kind !== 'cancelled' ? [['Price', `${price} (pay after your cut)`]] : []), ['Where', spx.place ? `${spx.place}. Miguel texts you the address.` : 'Salt Lake City, UT. Miguel texts you the address the morning of.']];
-  const foot = kind === 'cancelled' ? '' : 'Need to change or cancel? Use the button above up to ' + (st?.cancel_cutoff_hours ?? 6) + ' hours before your appointment. You can also check your time anytime at ' + site + '/#appointment with your mobile number and first name.';
-  const text = `${copy.head}\n${copy.lead}\n\n${rows.map((r) => `${r[0]}: ${r[1]}`).join('\n')}\n\n${copy.btn}: ${copy.href}\n\n${foot}\n\n${biz}`;
+  const rows = kind === 'completed' ? [['Your visit', day], ['Service', service]]
+    : [['When', `${day}, ${time}`], ['Service', service], ...(price && kind !== 'cancelled' ? [['Price', `${price} (pay after your cut)`]] : []), ['Where', spx.place ? `${spx.place}. Miguel texts you the address.` : 'Salt Lake City, UT. Miguel texts you the address the morning of.']];
+  // thank-you email: their own bring-a-friend link (same as the thank-you text)
+  const credit = Number(st?.referral_credit ?? 0);
+  const friend = kind !== 'completed' ? null : c?.ref_code
+    ? { lead: credit > 0 ? `Bring a friend: share your link and you get $${credit.toFixed(0)} off when they come in.` : 'Bring a friend: share your link so they can book their first cut.', href: `${site}/?ref=${encodeURIComponent(c.ref_code)}` }
+    : { lead: 'Send your friends my way:', href: site };
+  const foot = kind === 'completed' ? '- Miguel' : kind === 'cancelled' ? '' : 'Need to change or cancel? Use the button above up to ' + (st?.cancel_cutoff_hours ?? 6) + ' hours before your appointment. You can also check your time anytime at ' + site + '/#appointment with your mobile number and first name.';
+  const text = `${copy.head}\n${copy.lead}\n\n${rows.map((r) => `${r[0]}: ${r[1]}`).join('\n')}\n\n${copy.btn}: ${copy.href}${friend ? `\n\n${friend.lead} ${friend.href}` : ''}\n\n${foot}\n\n${biz}`;
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#111;max-width:520px">
 <p style="font-size:22px;margin:0 0 4px"><b>${esc(copy.head)}</b></p>
 <p style="margin:0 0 16px;color:#444">${esc(copy.lead)}</p>
 <table style="border-collapse:collapse;width:100%;margin:0 0 18px">${rows.map((r) => `<tr><td style="padding:8px 12px 8px 0;color:#666;vertical-align:top;white-space:nowrap">${esc(r[0])}</td><td style="padding:8px 0"><b>${esc(r[1])}</b></td></tr>`).join('')}</table>
 <p style="margin:0 0 18px"><a href="${esc(copy.href)}" style="background:#d4b46a;color:#111;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block">${esc(copy.btn)}</a></p>
+${friend ? `<p style="margin:0 0 18px;padding:12px 14px;border:1px solid #e6d8b0;border-radius:8px">${esc(friend.lead)}<br><a href="${esc(friend.href)}" style="color:#8a6d1f;font-weight:bold">${esc(friend.href.replace('https://', ''))}</a></p>` : ''}
 ${foot ? `<p style="margin:0 0 14px;color:#666;font-size:14px">${esc(foot)}</p>` : ''}
 <p style="margin:0;color:#666;font-size:14px">${esc(biz)} · Instagram @lopezcuts.dmv</p></div>`;
   const r = await fetch('https://api.resend.com/emails', {

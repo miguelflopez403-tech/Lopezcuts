@@ -292,7 +292,7 @@
     const addr = sp ? sp.address : S().address;
     return `${hello} ${firstName(c.full_name)}! Confirming your Lopezcuts appointment ${when} at ${T.time(a.starts_at)}${T.zoneTag(day) ? ' ' + T.zoneTag(day) : ''} (${svcName(a)}, ${money(a.price)}).`
       + (addr ? `\nAddress: ${addr}\nMap: https://maps.google.com/?q=${encodeURIComponent(addr)}` : '')
-      + `\nTap to confirm or cancel: ${manageUrl(a.manage_token)}\nSee you soon! - Miguel`;
+      + `\nSee you soon! - Miguel`;
   }
 
   // ===================================================================
@@ -492,7 +492,7 @@
           sms ? h('a', { class: 'btn sm gold', href: sms, onclick: () => markSent(a) }, icon('msg'), 'Open in Messages') : null,
           !a.reminder_sent_at ? h('button', { class: 'btn sm ghost', type: 'button', onclick: () => markSent(a, true) }, 'Mark sent') : null));
     }) : [h('div', { class: 'empty' }, 'Everyone today and tomorrow is confirmed.')];
-    return h('section', { class: 'card' }, h('div', { class: 'card-h' }, h('div', {}, h('h2', {}, 'Confirmation texts'), h('div', { class: 'sub' }, 'Unconfirmed bookings for today and tomorrow. Each text has their one-tap confirm link.'))),
+    return h('section', { class: 'card' }, h('div', { class: 'card-h' }, h('div', {}, h('h2', {}, 'Confirmation texts'), h('div', { class: 'sub' }, 'Unconfirmed bookings for today and tomorrow.'))),
       h('div', { class: 'stack' }, body));
   }
   // Thank-you texts after a visit: one-tap rebook (their booking link shows their cut card),
@@ -521,7 +521,8 @@
   function textsCard() {
     if (textMode() !== 'manual' || !isAdmin()) return null;
     const kinds = { booked: ['Booking confirmed', 'confirmed'], rescheduled: ['You moved it', 'warn'], cancelled: ['You cancelled', 'no_show'], followup: ['Thank-you', 'gold'] };
-    const queued = (D.sms_outbox || []).filter(m => m.status === 'queued').map(m => ({ key: 'q' + m.id, kind: m.kind, c: client(m.client_id), when: m.created_at, msg: m.body, phone: m.to_phone, done: skip => markText(m, skip) }));
+    // new-booking texts are left out: the client already gets an automatic confirmation email
+    const queued = (D.sms_outbox || []).filter(m => m.status === 'queued' && m.kind !== 'booked').map(m => ({ key: 'q' + m.id, kind: m.kind, c: client(m.client_id), when: m.created_at, msg: m.body, phone: m.to_phone, done: skip => markText(m, skip) }));
     const since = Date.now() - 7 * 864e5;
     const reviewed = new Set(D.reviews.map(r => r.appointment_id).filter(Boolean));
     const thanks = D.appointments.filter(a => a.status === 'completed' && !a.followup_sent_at && !reviewed.has(a.id) && +new Date(a.completed_at || a.starts_at) > since && client(a.client_id)?.phone)
@@ -551,7 +552,7 @@
   async function markSent(a, notify) { await run(() => LC.update('appointments', a.id, { reminder_sent_at: new Date().toISOString() }), notify ? 'Marked as sent' : null); refresh(['appointments']); }
   function headsUpCard() {
     const al = []; const now = Date.now(); const today = T.today();
-    if (isAdmin() && !S().address) al.push(['warn', 'Add your address in Settings so confirmation texts include it.', 'Settings', () => { UI.setupTab = 'business'; go('setup'); }]);
+    if (isAdmin() && !S().address) al.push(['warn', 'Add your address in Settings so your day-of texts include it.', 'Settings', () => { UI.setupTab = 'business'; go('setup'); }]);
     if (!S().booking_open) al.push(['warn', 'Online booking is paused. Clients can\'t book on the site.', isAdmin() ? 'Turn on' : null, () => { UI.setupTab = 'business'; go('setup'); }]);
     D.inventory.filter(i => +i.qty <= +i.reorder_at).forEach(i => al.push(['bad', `Reorder ${i.name}: ${+(+i.qty).toFixed(1)} ${i.unit || ''} left.`, 'Supplies', () => go('supplies')]));
     const pend = D.reviews.filter(r => r.status === 'pending').length;
@@ -731,7 +732,7 @@
     const B = { clientId: pre.clientId || null, newClient: !pre.clientId, serviceId: (D.services.find(s => !s.is_addon && s.active && s.bookable) || D.services.find(s => !s.is_addon))?.id, addons: new Set(), staffId: pre.staffId || (UI.calStaff !== 'all' && staffChoices.some(s => s.id === UI.calStaff) ? UI.calStaff : staffChoices[0].id), day: pre.day || T.today(), slot: null, custom: pre.time || '', walkIn: false, priceTouched: false };
     const nm = h('input', { id: 'nbName', placeholder: 'Client name', autocomplete: 'off' });
     const ph = h('input', { id: 'nbPhone', type: 'tel', placeholder: '(801) 555-1234', autocomplete: 'off' });
-    const em = h('input', { id: 'nbEmail', type: 'email', placeholder: 'Optional' });
+    const em = h('input', { id: 'nbEmail', type: 'email', placeholder: 'For their confirmation email' });
     const priceIn = h('input', { id: 'nbPrice', type: 'number', min: '0', step: '1' });
     const noteIn = h('input', { id: 'nbNote', placeholder: 'Optional, staff only' });
     const tipIn = h('input', { id: 'nbTip', type: 'number', min: '0', step: '1', placeholder: '0' });
@@ -1596,7 +1597,7 @@
     const stPill = st => h('span', { class: 'pill plain ' + ({ sent: 'completed', failed: 'no_show', sending: 'booked' }[st] || '') }, { sent: 'Sent', failed: 'Failed', sending: 'Sending', skipped: 'Skipped' }[st] || st);
     return h('div', { class: 'grid2' },
       h('section', { class: 'card stack' }, h('h2', {}, 'Client texts'),
-        h('p', { class: 'hint' }, 'Clients get a text when they book, when you cancel or move their appointment, and a thank-you after their cut (rebook, refer a friend, leave a review). Clients who cancel themselves are not texted.'),
+        h('p', { class: 'hint' }, 'New bookings get an automatic confirmation email, so no booking text is lined up for you. Texts cover when you cancel or move an appointment, and a thank-you after their cut (rebook, refer a friend, leave a review). Clients who cancel themselves are not texted.'),
         opt('manual', 'I send them from my phone (free)', 'Texts line up on your Today page. Send them at the end of the day with one tap each.'),
         opt('auto', 'Send automatically (Twilio, about $3–6/month)', 'Needs a Twilio account. See TEXTS-SETUP.md. Thank-yous go out the day after at the time below.'),
         opt('off', 'Off', 'No client texts.'),
@@ -1627,12 +1628,12 @@
     return h('div', { class: 'grid2' },
       h('section', { class: 'card stack' }, h('h2', {}, 'Shop'),
         field('Business name', inp('business_name')), h('div', { class: 'row' }, field('Phone', inp('phone')), field('Instagram', inp('instagram'))),
-        field('Address', inp('address', { placeholder: 'Street, city' }), 'Private. Only sent in confirmation texts, never shown on the site.'),
+        field('Address', inp('address', { placeholder: 'Street, city' }), 'Private. Only sent in your day-of texts, never shown on the site.'),
         field('Time zone', tz),
         h('h2', { style: 'margin-top:8px' }, 'Booksy reviews'), h('div', { class: 'row' }, field('Booksy rating', inp('booksy_rating', { type: 'number', min: '1', max: '5', step: '0.1' })), field('Booksy review count', inp('booksy_review_count', { type: 'number', min: '0' })))),
       h('section', { class: 'card stack' }, h('h2', {}, 'Online booking'),
         h('label', { class: 'toggle' }, open, 'Accept online bookings'),
-        h('p', { class: 'hint' }, 'Online bookings are confirmed automatically, like Booksy. Clients can still tap Confirm in the morning text.'),
+        h('p', { class: 'hint' }, 'Online bookings are confirmed automatically, and the client gets a confirmation email right away.'),
         h('label', { class: 'toggle' }, gaps, 'Avoid gaps between services'),
         h('p', { class: 'hint' }, 'Offers times right before and after your bookings, and hides times that would leave a gap too short for a cut.'),
         h('div', { class: 'row' }, field('Start times every', inp('slot_interval_min', { type: 'number', min: '5', max: '120', step: '5' }), 'minutes'), field('Gap between clients', inp('buffer_min', { type: 'number', min: '0', max: '60', step: '5' }), 'minutes')),

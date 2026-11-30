@@ -799,7 +799,7 @@
           list.some(a => a.can_email) ? linkBtn() : null,
           h('p', { class: 'muted small' }, list.some(a => a.can_email)
             ? `Miguel texts you the address the morning of. To change or cancel, we email your private link to the address you booked with, so only you can make changes. You can do it up to ${state.settings?.cancel_cutoff_hours ?? 6} hours before.`
-            : 'Miguel texts you the address the morning of. To cancel or change your time, use the link in your confirmation text or email, or DM @lopezcuts.dmv.'));
+            : 'Miguel texts you the address the morning of. To cancel or change your time, use the link in your confirmation email, or DM @lopezcuts.dmv.'));
       } catch (err) { out.replaceChildren(h('div', { class: 'err' }, err.message || 'Something went wrong. Please try again.')); }
       go.disabled = false; goLabel.textContent = 'Find my appointment';
     });
