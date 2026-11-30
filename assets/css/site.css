@@ -853,3 +853,14 @@ h2.split span.gold .w > span { background: var(--gold-foil); -webkit-background-
    (Cinzel stays just for the Lopez Cuts wordmark, loaded for those letters only). */
 @media (max-width: 600px) { .eyebrow { font-size: .68rem; letter-spacing: .14em; white-space: nowrap; } .nx-label { letter-spacing: .16em; } }
 @media (max-width: 360px) { .eyebrow { white-space: normal; } }
+
+/* ---------- Gold means "tap here" (2026-11-30) ----------
+   Rich gold stays on buttons, prices, the one highlighted headline word and star ratings.
+   Small labels and step numbers move to warm neutrals so the Book buttons stand out. */
+.kicker { color: var(--muted); display: flex; align-items: center; gap: 10px; }
+.kicker::before { content: ""; width: 18px; height: 1px; background: var(--gold); flex: none; }
+.band.ink .kicker, .hero .kicker { color: var(--on-ink-muted); }
+.step-n, .step-d .step-n { background: transparent; color: var(--on-ink); border: 1px solid rgb(215 178 99 / 55%); }
+.band:not(.ink) .step-n { color: var(--text); }
+.price-card.feature .tag { color: var(--on-ink-muted); }
+.marquee-track i { color: rgb(215 178 99 / 55%); }
