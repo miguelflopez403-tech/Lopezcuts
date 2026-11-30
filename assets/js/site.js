@@ -300,12 +300,12 @@
   // ---------------- Top banner: news for clients + fully booked ----------------
   // News shows from the day the site goes live through `until` (Salt Lake time), then hides on its own.
   // To post new news, change the text and date here.
-  const NEWS = { until: '2026-12-28', bold: 'Home for the holidays:', text: 'Miguel is cutting in Herndon, VA Dec\u00a023, 24, 26, 27 and\u00a028.', link: 'Get a hometown cut', href: '#hometown' };
+  const NEWS = { until: '2026-12-28', bold: '', text: 'I\u2019m home cutting in VA Dec\u00a023, 24, 26, 27 and\u00a028.', link: 'Get a hometown cut', href: '#hometown' };
   const IG = 'https://instagram.com/lopezcuts.dmv';
   function showNotice() {
     const n = $('#siteNotice'); if (!n) return;
     const parts = [];
-    if (NEWS && T.today() <= NEWS.until) parts.push(h('span', { class: 'news' }, h('b', {}, NEWS.bold), ' ', NEWS.text, ' ', h('a', { href: NEWS.href }, NEWS.link)));
+    if (NEWS && T.today() <= NEWS.until) parts.push(h('span', { class: 'news' }, NEWS.bold ? h('b', {}, NEWS.bold) : '', NEWS.bold ? ' ' : '', NEWS.text, ' ', h('a', { href: NEWS.href }, NEWS.link)));
     if (state.full) parts.push(h('span', {}, h('b', {}, 'No open times right now.'), ' Text Miguel or ', h('a', { href: IG, target: '_blank', rel: 'noopener' }, 'DM @lopezcuts.dmv'), ' to get on the list.'));
     n.hidden = !parts.length; n.replaceChildren(...parts);
   }

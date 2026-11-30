@@ -639,9 +639,9 @@ h2.split.go .w > span { transform: none; }
 @media (max-width: 760px) { .fit-list { grid-template-columns: 1fr; } .fit-row { padding: 13px 2px; gap: 10px; } .fit-go { width: 30px; height: 30px; } }
 
 /* ---------- Top banner (client news / no open times) ---------- */
-.notice { background: var(--gold-sheen); color: #120e05; text-align: center; font-size: .92rem; line-height: 1.4; padding: 9px 16px; }
-.notice b { font-weight: 700; }
-.notice a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; margin-left: 4px; white-space: nowrap; }
+.notice { background: var(--gold-sheen); color: #2a2110; text-align: center; font-size: .84rem; line-height: 1.4; padding: 7px 16px; }
+.notice b { font-weight: 600; }
+.notice a { color: inherit; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; margin-left: 4px; white-space: nowrap; }
 /* Fully booked: booking buttons stay visible but can't be tapped */
 .is-full [data-book][aria-disabled="true"] { opacity: .55; cursor: not-allowed; pointer-events: none; }
 .is-full .fit-row[aria-disabled="true"] .fit-go { display: none; }
