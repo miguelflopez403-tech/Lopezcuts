@@ -155,7 +155,7 @@ Deno.serve(async (req) => {
 
   const [{ data: st }, { data: c }, { data: svc }] = await Promise.all([
     sb.from('settings').select('*').eq('id', 1).maybeSingle(),
-    sb.from('clients').select('full_name, email').eq('id', a.client_id).maybeSingle(),
+    sb.from('clients').select('full_name, email, ref_code').eq('id', a.client_id).maybeSingle(),
     sb.from('services').select('name').eq('id', a.service_id).maybeSingle(),
   ]);
   // checked out: the client gets a thank-you email (no phone alert, you're the one who checked them out)
@@ -283,13 +283,19 @@ async function sendClientEmail(kind: string, a: any, c: any, service: string, st
   if (!copy) return 'off';
   const rows = kind === 'completed' ? [['Your visit', day], ['Service', service]]
     : [['When', `${day}, ${time}`], ['Service', service], ...(price && kind !== 'cancelled' ? [['Price', `${price} (pay after your cut)`]] : []), ['Where', spx.place ? `${spx.place}. Miguel texts you the address.` : 'Salt Lake City, UT. Miguel texts you the address the morning of.']];
+  // thank-you email: their own bring-a-friend link (same as the thank-you text)
+  const credit = Number(st?.referral_credit ?? 0);
+  const friend = kind !== 'completed' ? null : c?.ref_code
+    ? { lead: credit > 0 ? `Bring a friend: share your link and you get $${credit.toFixed(0)} off when they come in.` : 'Bring a friend: share your link so they can book their first cut.', href: `${site}/?ref=${encodeURIComponent(c.ref_code)}` }
+    : { lead: 'Send your friends my way:', href: site };
   const foot = kind === 'completed' ? '- Miguel' : kind === 'cancelled' ? '' : 'Need to change or cancel? Use the button above up to ' + (st?.cancel_cutoff_hours ?? 6) + ' hours before your appointment. You can also check your time anytime at ' + site + '/#appointment with your mobile number and first name.';
-  const text = `${copy.head}\n${copy.lead}\n\n${rows.map((r) => `${r[0]}: ${r[1]}`).join('\n')}\n\n${copy.btn}: ${copy.href}\n\n${foot}\n\n${biz}`;
+  const text = `${copy.head}\n${copy.lead}\n\n${rows.map((r) => `${r[0]}: ${r[1]}`).join('\n')}\n\n${copy.btn}: ${copy.href}${friend ? `\n\n${friend.lead} ${friend.href}` : ''}\n\n${foot}\n\n${biz}`;
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#111;max-width:520px">
 <p style="font-size:22px;margin:0 0 4px"><b>${esc(copy.head)}</b></p>
 <p style="margin:0 0 16px;color:#444">${esc(copy.lead)}</p>
 <table style="border-collapse:collapse;width:100%;margin:0 0 18px">${rows.map((r) => `<tr><td style="padding:8px 12px 8px 0;color:#666;vertical-align:top;white-space:nowrap">${esc(r[0])}</td><td style="padding:8px 0"><b>${esc(r[1])}</b></td></tr>`).join('')}</table>
 <p style="margin:0 0 18px"><a href="${esc(copy.href)}" style="background:#d4b46a;color:#111;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block">${esc(copy.btn)}</a></p>
+${friend ? `<p style="margin:0 0 18px;padding:12px 14px;border:1px solid #e6d8b0;border-radius:8px">${esc(friend.lead)}<br><a href="${esc(friend.href)}" style="color:#8a6d1f;font-weight:bold">${esc(friend.href.replace('https://', ''))}</a></p>` : ''}
 ${foot ? `<p style="margin:0 0 14px;color:#666;font-size:14px">${esc(foot)}</p>` : ''}
 <p style="margin:0;color:#666;font-size:14px">${esc(biz)} · Instagram @lopezcuts.dmv</p></div>`;
   const r = await fetch('https://api.resend.com/emails', {
