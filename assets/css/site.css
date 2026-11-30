@@ -864,3 +864,14 @@ h2.split span.gold .w > span { background: var(--gold-foil); -webkit-background-
 .band:not(.ink) .step-n { color: var(--text); }
 .price-card.feature .tag { color: var(--on-ink-muted); }
 .marquee-track i { color: rgb(215 178 99 / 55%); }
+
+/* ---------- One booking ask, said the same way (2026-11-30) ----------
+   "Book your cut" everywhere (the header keeps the short "Book now"),
+   with one plain reassurance line under the main buttons. */
+.book-note { margin: 10px 0 0; font-size: .82rem; line-height: 1.4; color: var(--muted); }
+.price-card.feature .book-note, .band.ink .book-note { color: var(--on-ink-muted); }
+.book-note.on-card { text-align: center; }
+.cta-act { display: grid; justify-items: start; gap: 0; }
+.gold-band .book-note { color: #3a2c12; font-weight: 500; }
+@media (max-width: 600px) { .cta-act { justify-items: stretch; width: 100%; } .cta-act .btn { justify-content: center; } .book-note { font-size: .78rem; } }
+.book-note span { white-space: nowrap; }
