@@ -434,13 +434,13 @@
     const chair = h('section', { class: 'card' }, h('div', { class: 'card-h' }, h('div', {}, h('h2', {}, 'Today\'s chair'), h('div', { class: 'sub' }, greeting)), h('button', { class: 'btn sm', type: 'button', onclick: () => go('calendar') }, icon('cal'), 'Calendar')), tl);
     // On a phone, who's next comes first and the numbers move to the bottom.
     if (isPhone()) return [
-      h('div', { class: 'section-gap' }, nextUpCard(), chair, confirmationsCard(), textsCard(), headsUpCard()),
+      h('div', { class: 'section-gap' }, nextUpCard(), chair, confirmationsCard(), headsUpCard()),
       h('div', { class: 'kpis', style: 'margin-top:18px' }, kpis),
     ];
     return [
       h('div', { class: 'kpis' }, kpis),
       h('div', { class: 'grid2' }, chair,
-        h('div', { class: 'section-gap' }, nextUpCard(), confirmationsCard(), textsCard(), headsUpCard())),
+        h('div', { class: 'section-gap' }, nextUpCard(), confirmationsCard(), headsUpCard())),
     ];
   }
   function apptCard(a, cls) {
@@ -481,7 +481,9 @@
   }
   function confirmationsCard() {
     const today = T.today(), tmr = T.addDays(today, 1);
-    const list = D.appointments.filter(a => a.status === 'booked' && [today, tmr].includes(T.day(a.starts_at)) && +new Date(a.starts_at) > Date.now()).sort(by('starts_at'));
+    // Day-of texts: every cut today and tomorrow (the address text Miguel sends the morning of).
+    // Booking, moved, cancelled and thank-you messages are covered by the automatic emails.
+    const list = D.appointments.filter(a => ['booked', 'confirmed'].includes(a.status) && [today, tmr].includes(T.day(a.starts_at)) && +new Date(a.starts_at) > Date.now()).sort(by('starts_at'));
     const body = list.length ? list.map(a => {
       const c = client(a.client_id); const msg = reminderText(a); const sms = smsHref(c.phone, msg);
       return h('div', { class: 'reminder' + (a.reminder_sent_at ? ' sent' : '') },
@@ -491,8 +493,8 @@
           h('button', { class: 'btn sm', type: 'button', onclick: () => copy(msg) }, icon('copy'), 'Copy'),
           sms ? h('a', { class: 'btn sm gold', href: sms, onclick: () => markSent(a) }, icon('msg'), 'Open in Messages') : null,
           !a.reminder_sent_at ? h('button', { class: 'btn sm ghost', type: 'button', onclick: () => markSent(a, true) }, 'Mark sent') : null));
-    }) : [h('div', { class: 'empty' }, 'Everyone today and tomorrow is confirmed.')];
-    return h('section', { class: 'card' }, h('div', { class: 'card-h' }, h('div', {}, h('h2', {}, 'Confirmation texts'), h('div', { class: 'sub' }, 'Unconfirmed bookings for today and tomorrow.'))),
+    }) : [h('div', { class: 'empty' }, 'No cuts today or tomorrow.')];
+    return h('section', { class: 'card' }, h('div', { class: 'card-h' }, h('div', {}, h('h2', {}, 'Day-of texts'), h('div', { class: 'sub' }, 'Your cuts today and tomorrow. Send each one the morning of: tap Open in Messages and hit send.'))),
       h('div', { class: 'stack' }, body));
   }
   // Thank-you texts after a visit: one-tap rebook (their booking link shows their cut card),
@@ -1597,8 +1599,8 @@
     const stPill = st => h('span', { class: 'pill plain ' + ({ sent: 'completed', failed: 'no_show', sending: 'booked' }[st] || '') }, { sent: 'Sent', failed: 'Failed', sending: 'Sending', skipped: 'Skipped' }[st] || st);
     return h('div', { class: 'grid2' },
       h('section', { class: 'card stack' }, h('h2', {}, 'Client texts'),
-        h('p', { class: 'hint' }, 'New bookings get an automatic confirmation email, so no booking text is lined up for you. Texts cover when you cancel or move an appointment, and a thank-you after their cut (rebook, refer a friend, leave a review). Clients who cancel themselves are not texted.'),
-        opt('manual', 'I send them from my phone (free)', 'Texts line up on your Today page. Send them at the end of the day with one tap each.'),
+        h('p', { class: 'hint' }, 'Clients get automatic emails when they book, the day before, when a time moves or is cancelled, and a thank-you after checkout. The only text you send is the day-of text with the address, from your Today page.'),
+        opt('manual', 'I send them from my phone (free)', 'Your day-of texts line up on your Today page. Send each one with one tap.'),
         opt('auto', 'Send automatically (Twilio, about $3–6/month)', 'Needs a Twilio account. See TEXTS-SETUP.md. Thank-yous go out the day after at the time below.'),
         opt('off', 'Off', 'No client texts.'),
         field('Automatic thank-you time', hour, 'Only used in automatic mode'),
