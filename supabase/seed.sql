@@ -32,11 +32,16 @@ insert into public.services (name, description, is_addon, duration_min, price, n
 select * from (values
   ('First Time Haircut', 'Your first cut with Miguel. Fade, taper, lineup or scissor cut, up to 40 minutes.', false, 40, 25.00, null::numeric, true, true, 0),
   ('Returning Client Haircut', 'Welcome back. Fade, taper, lineup or scissor cut, up to 40 minutes.', false, 40, 30.00, null, false, true, 1),
-  ('Hometown Haircut', 'For clients back home in the DMV (DC / Virginia). Book a day Miguel is in town.', false, 40, 25.00, null, false, true, 2),
+  ('Hometown Haircut', 'For clients back home in the DMV (DC / Virginia). Book a day Miguel is in town.', false, 40, 25.00, null, false, true, 3),
   ('Beard', 'Shape-up and lineup on the beard.', true, 0, 5.00, null, false, true, 10),
   ('Touch-up', 'Small fixes after your appointment. Always free. Text to set it up.', false, 15, 0.00, null, false, false, 20)
 ) v(name, description, is_addon, duration_min, price, new_client_price, first_visit_only, bookable, sort)
 where not exists (select 1 from public.services);
+-- Skip the Line: no time picker, the client sends a request and Miguel finds them a time
+insert into public.services (name, description, is_addon, duration_min, price, new_client_price, first_visit_only, bookable, active, sort, on_request)
+select 'Skip the Line', 'Need a cut fast? Skip picking a time. Leave a note with when you need it by, and I''ll reach out to lock in your time ASAP. Usually within 24 hours (72 max), sometimes the same day.',
+       false, 40, 40.00, null, false, true, true, 2, true
+where not exists (select 1 from public.services where on_request);
 
 -- Budget categories (set your limits in the dashboard)
 insert into public.budgets (category, monthly_limit) values

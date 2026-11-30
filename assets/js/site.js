@@ -275,7 +275,7 @@
   function renderPrices() {
     const mains = state.services.filter(s => !s.is_addon && s.bookable && s.active);
     const first = mains.find(s => s.first_visit_only) || mains.find(s => s.new_client_price != null);
-    const back = mains.find(s => !s.first_visit_only && !/hometown/i.test(s.name)) || first;
+    const back = mains.find(s => !s.first_visit_only && !s.on_request && !/hometown/i.test(s.name)) || first;
     const home = mains.find(s => /hometown/i.test(s.name));
     if (first || back) {
       const feat = $('.price-card.feature'); const b = $$('.pc-prices .big', feat);
@@ -290,6 +290,12 @@
       const hd = $('#homeDays'), days = svcDays(home.id);
       if (hd) { hd.hidden = !days.length; hd.textContent = days.length ? `Next trip: ${listDays(days)}${T.placeOfDay(days[0]) ? ' in ' + T.placeOfDay(days[0]) : ''}. Those days are just for hometown cuts.` : ''; }
       $$('[data-home]').forEach(x => { x.dataset.svc = home.id; });
+    }
+    // Skip the Line card: its button opens the booking sheet with it picked (hidden if it's turned off)
+    const rush = mains.find(s => s.on_request); const rc = $('#rushCard');
+    if (rc) {
+      rc.hidden = !rush;
+      if (rush) { $('.big', rc).textContent = money(rush.price); $$('[data-rush]').forEach(x => { x.dataset.svc = rush.id; }); }
     }
     const adds = state.services.filter(s => s.is_addon && s.active);
     if (adds.length) $('.addon-list').replaceChildren(...adds.map(a => h('li', {}, h('span', {}, a.name), h('b', {}, '+' + money(a.price)))));
@@ -311,7 +317,8 @@
   function setFull(on) {
     state.full = on; document.body.classList.toggle('is-full', on);
     const st = $('#seeTimes'); if (st) st.hidden = on;  // only shown when there are open times
-    $$('[data-book]').forEach(b => {
+    // Skip the Line has no times to fill up, so its button stays open even when every time is taken
+    $$('[data-book]:not([data-rush])').forEach(b => {
       if (on) {
         if (!('origHtml' in b.dataset)) b.dataset.origHtml = b.innerHTML;
         b.setAttribute('aria-disabled', 'true'); b.tabIndex = -1; if (b.tagName === 'BUTTON') b.disabled = true;
@@ -323,11 +330,11 @@
     });
     showNotice();
   }
-  document.addEventListener('click', e => { if (state.full && e.target.closest('[data-book]')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  document.addEventListener('click', e => { if (state.full && e.target.closest('[data-book]:not([data-rush])')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 
   // ---------------- Next opening ----------------
   async function nextOpening() {
-    const staff = state.staff[0]; const cut = state.services.find(s => !s.is_addon && s.bookable && !s.special_days_only) || state.services.find(s => !s.is_addon && s.bookable);
+    const staff = state.staff[0]; const cut = state.services.find(s => !s.is_addon && s.bookable && !s.special_days_only && !s.on_request) || state.services.find(s => !s.is_addon && s.bookable && !s.on_request);
     showNotice();
     if (!staff || !cut) return;
     const noTimes = () => {
@@ -388,6 +395,8 @@
   if (friendArrived) setTimeout(() => toast('A friend sent you! Your first cut with Miguel is $25.'), 900);
   const STEPS = ['Choose your service', 'Pick a time', 'Your details', 'You\'re booked'];
   const svc = () => state.services.find(s => s.id === B.serviceId);
+  // Skip the Line: no time to pick. The client says the day they need it by and Miguel reaches out with a time.
+  const isRush = () => !!svc()?.on_request;
   const addonList = () => state.services.filter(s => s.is_addon && s.active && s.bookable);
   const duration = () => (svc()?.duration_min || 40) + addonList().filter(a => B.addons.has(a.id)).reduce((t, a) => t + a.duration_min, 0);
   const addonsPrice = () => addonList().filter(a => B.addons.has(a.id)).reduce((t, a) => t + +a.price, 0);
@@ -424,7 +433,7 @@
   $('#sheetClose').addEventListener('click', () => sheet.close());
   sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
   sheet.addEventListener('close', () => { if (location.hash.startsWith('#manage-') || location.hash === '#book' || location.hash === '#appointment') history.replaceState(null, '', location.pathname + location.search); });
-  backBtn.addEventListener('click', () => go(B.step - 1));
+  backBtn.addEventListener('click', () => go(B.step === 2 && isRush() ? 0 : B.step - 1));
   nextBtn.addEventListener('click', () => next());
 
   function go(step) { B.step = Math.max(0, step); B.error = ''; render(); body.scrollTop = 0; if (B.step === 1) loadDays(); }
@@ -436,7 +445,9 @@
     const s = B.step;
     backBtn.hidden = !(s === 1 || s === 2);
     $('#sheetFoot').hidden = s === 3 || s === 9 || (s === 2 && B.picking);
-    header(s === 2 && B.picking ? 'Pick your reference' : (STEPS[s] || 'Your booking'), s < 3 ? `Step ${s + 1} of 3` : (s === 3 ? 'Confirmed' : 'Manage'), s < 3 ? (s + 1) * 33.4 : 100);
+    const rush = isRush() && s <= 3;
+    const title = s === 2 && B.picking ? 'Pick your reference' : rush && s === 3 ? 'Request sent' : (STEPS[s] || 'Your booking');
+    header(title, s < 3 ? (rush ? `Step ${s === 0 ? 1 : 2} of 2` : `Step ${s + 1} of 3`) : (s === 3 ? (rush ? 'Sent' : 'Confirmed') : 'Manage'), s < 3 ? (rush ? (s === 0 ? 50 : 100) : (s + 1) * 33.4) : 100);
     const view = s === 0 ? stepService() : s === 1 ? stepTime() : s === 2 ? stepDetails() : s === 3 ? stepDone() : null;
     if (view) { const wrap = h('div', { class: 'step-anim' }, view); body.replaceChildren(wrap); }
     paintFoot();
@@ -444,6 +455,10 @@
   function paintFoot() {
     const s = svc();
     if (!s) { $('#footSum').replaceChildren(h('b', {}, 'Pick a service'), h('br'), B.hold ? `${T.dayLabel(B.hold.day, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(B.hold.slot)}${zt(B.hold.slot)} is held for you` : 'Then choose a day and time'); nextBtn.textContent = 'Continue'; nextBtn.disabled = true; return; }
+    if (s.on_request) {
+      $('#footSum').replaceChildren(h('b', {}, s.name + (B.addons.size ? ' + ' + addonList().filter(a => B.addons.has(a.id)).map(a => a.name).join(' + ') : '')), h('br'), `No time to pick · ${money(+s.price + addonsPrice())}`);
+      nextBtn.textContent = B.step === 2 ? 'Send request' : 'Continue'; nextBtn.disabled = !!B.busy; return;
+    }
     const base = s.new_client_price != null ? `${money(s.new_client_price + addonsPrice())} first visit · ${money(+s.price + addonsPrice())} after` : money(+s.price + addonsPrice());
     const when = B.slot ? `${T.dayLabel(B.day, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(B.slot)}${zt(B.slot)}` : `${duration()} min`;
     $('#footSum').replaceChildren(h('b', {}, s.name + (B.addons.size ? ' + ' + addonList().filter(a => B.addons.has(a.id)).map(a => a.name).join(' + ') : '')), h('br'), `${when} · ${base}`);
@@ -452,7 +467,7 @@
   }
 
   function stepService() {
-    const mains = state.services.filter(s => !s.is_addon && s.bookable && s.active && (!B.hold || svcOk(B.hold.day, s.id)));
+    const mains = state.services.filter(s => !s.is_addon && s.bookable && s.active && (B.hold ? !s.on_request && svcOk(B.hold.day, s.id) : true));
     const adds = addonList();
     return [
       B.ref ? h('div', { class: 'ref-box', style: 'margin-bottom:12px' }, h('div', { class: 'ref-row' }, h('img', { src: B.ref.url, alt: '' }), h('div', {}, h('b', {}, 'Reference added'), h('span', { class: 'muted small' }, `${B.ref.cat || 'Your pick'}. Change it on the last step.`)), h('button', { class: 'btn sm ghost-dark ref-remove', type: 'button', 'aria-label': 'Remove reference photo', onclick: () => { saveRef(null); render(); } }, 'Remove'))) : null,
@@ -460,7 +475,7 @@
       h('p', { class: 'opt-label' }, 'Service'),
       h('div', { class: 'svc-list', role: 'radiogroup', 'aria-label': 'Service' }, mains.map(s => h('button', { class: 'svc', type: 'button', role: 'radio', 'aria-checked': String(B.serviceId === s.id), onclick: () => { B.serviceId = s.id; B.slot = B.hold ? B.hold.slot : null; render(); } },
         h('span', { class: 'box' }, icon('check')),
-        h('span', { class: 'grow' }, h('span', { class: 'nm' }, s.name), h('span', { class: 'ds' }, s.special_days_only ? (svcDays(s.id).length ? `Only ${listDays(svcDays(s.id))}${T.placeOfDay(svcDays(s.id)[0]) ? ' in ' + T.placeOfDay(svcDays(s.id)[0]) : ''}` : 'No hometown days open right now') : s.description)),
+        h('span', { class: 'grow' }, h('span', { class: 'nm' }, s.name, s.on_request ? h('span', { class: 'rush-tag' }, 'ASAP') : null), h('span', { class: 'ds' }, s.special_days_only ? (svcDays(s.id).length ? `Only ${listDays(svcDays(s.id))}${T.placeOfDay(svcDays(s.id)[0]) ? ' in ' + T.placeOfDay(svcDays(s.id)[0]) : ''}` : 'No hometown days open right now') : s.description)),
         h('span', { class: 'pr' }, s.new_client_price != null ? [money(s.new_client_price), h('small', {}, `first visit · ${money(s.price)} after`)] : money(s.price))))),
       adds.length ? h('p', { class: 'opt-label' }, 'Add-ons (optional)') : null,
       adds.length ? h('div', { class: 'svc-list' }, adds.map(a => h('button', { class: 'svc multi', type: 'button', 'aria-pressed': String(B.addons.has(a.id)), onclick: () => { B.addons.has(a.id) ? B.addons.delete(a.id) : B.addons.add(a.id); B.slot = B.hold ? B.hold.slot : null; render(); } },
@@ -532,6 +547,18 @@
         h('img', { src: p.image_url, alt: cat(p), loading: 'lazy' })))),
       h('button', { class: 'btn sm', type: 'button', style: 'justify-self:start', onclick: () => { B.picking = false; render(); } }, 'Back to my details'));
   }
+  function rushFields() {
+    const f = B.form; const today = T.today(); const max = T.addDays(today, +state.settings?.booking_window_days || 90);
+    const set = v => { f.needBy = v; if (B.error) { B.error = ''; body.querySelector('.err')?.remove(); } const inp = $('#bNeedBy'); if (inp) inp.value = v; $$('.need-chips button', body).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.day === v))); };
+    const quick = [[today, 'Today'], [T.addDays(today, 1), 'Tomorrow'], [T.addDays(today, 2), T.dayLabel(T.addDays(today, 2), { weekday: 'short' })], [T.addDays(today, 3), T.dayLabel(T.addDays(today, 3), { weekday: 'short' })]];
+    return [
+      h('div', { class: 'field' }, h('label', { for: 'bNeedBy' }, 'When do you need it by?'),
+        h('div', { class: 'need-chips', role: 'group', 'aria-label': 'Quick pick' }, quick.map(([d, l]) => h('button', { type: 'button', 'data-day': d, 'aria-pressed': String(f.needBy === d), onclick: () => set(d) }, l))),
+        h('input', { id: 'bNeedBy', type: 'date', required: true, min: today, max, value: f.needBy || '', onchange: e => set(e.target.value) }),
+        h('span', { class: 'hint' }, 'Pick a day above or any date.')),
+      h('div', { class: 'field' }, h('label', { for: 'bNote' }, 'Times that work for you (optional)'), h('textarea', { id: 'bNote', maxlength: '300', placeholder: 'e.g. free after 3 PM Tue or Wed. Need it before Friday\'s formal.', oninput: e => { f.note = e.target.value; } }, f.note)),
+    ];
+  }
   function stepDetails() {
     if (B.picking) return stepPick();
     const f = B.form;
@@ -545,6 +572,19 @@
         h('div', { class: 'field-row' },
           h('div', { class: 'field' }, h('label', { for: 'bPhone' }, 'Mobile number'), h('input', { id: 'bPhone', type: 'tel', inputmode: 'tel', autocomplete: 'tel', required: true, placeholder: '(801) 555-1234', value: f.phone, oninput: bind('phone') }), h('span', { class: 'hint' }, 'For your confirmation text. Never shared.')),
           h('div', { class: 'field' }, h('label', { for: 'bEmail' }, 'Email'), h('input', { id: 'bEmail', type: 'email', inputmode: 'email', autocomplete: 'email', required: true, placeholder: 'you@example.com', value: f.email, oninput: bind('email'), maxlength: '200' }), h('span', { class: 'hint' }, 'For your confirmation and reminder. Never shared.')))];
+    if (isRush()) return [
+      B.error ? h('div', { class: 'err', role: 'alert' }, B.error) : null,
+      h('div', { class: 'rush-note' }, icon('clock'), h('span', {}, h('b', {}, 'No time to pick.'), ' Leave a note with when you need it by, and I\'ll reach out to lock in your time ASAP.')),
+      ...rushFields(),
+      ...who,
+      refField(),
+      short ? null : h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'bRemember', checked: f.remember, onchange: bind('remember') }), 'Remember me on this device so booking is faster next time'),
+      h('div', { class: 'summary' },
+        h('div', { class: 'row' }, h('span', {}, 'Service'), h('b', {}, svc().name + (B.addons.size ? ' + ' + addonList().filter(a => B.addons.has(a.id)).map(a => a.name).join(' + ') : ''))),
+        h('div', { class: 'row' }, h('span', {}, 'When'), h('b', {}, 'Miguel reaches out with a time')),
+        h('div', { class: 'row' }, h('span', {}, 'Price'), h('b', {}, money(+svc().price + addonsPrice())))),
+      h('p', { class: 'muted small' }, 'Miguel gets your request right away. Most get a time within 24 hours, 72 at the most, sometimes the same day. Pay at your appointment.'),
+    ];
     return [
       B.error ? h('div', { class: 'err', role: 'alert' }, B.error) : null,
       ...who,
@@ -564,13 +604,14 @@
     ];
   }
   async function next() {
-    if (B.step === 0) { if (!svc()) return; if (B.hold) B.day = B.hold.day; return go(1); }
+    if (B.step === 0) { if (!svc()) return; if (isRush()) return go(2); if (B.hold) B.day = B.hold.day; return go(1); }
     if (B.step === 1) { if (B.slot) go(2); return; }
     if (B.step === 2) {
       const f = B.form;
       if (f.name.trim().length < 2) { B.error = 'Please enter your full name.'; B.editMe = true; render(); $('#bName')?.focus(); return; }
       if (!LC.normPhone(f.phone)) { B.error = 'Please enter a valid mobile number.'; B.editMe = true; render(); $('#bPhone')?.focus(); return; }
       if (!validEmail(f.email)) { B.error = f.email.trim() ? 'That email address doesn\'t look right.' : 'Please enter your email so we can send your confirmation.'; B.editMe = true; render(); $('#bEmail')?.focus(); return; }
+      if (isRush()) return sendRush();
       B.busy = true; nextBtn.disabled = true; nextBtn.textContent = 'Booking…';
       try {
         const r = await LC.rpc('book_appointment', { p_name: f.name.trim(), p_phone: f.phone, p_email: f.email.trim() || null, p_service_id: B.serviceId, p_addon_ids: [...B.addons], p_staff_id: B.staffId, p_starts_at: B.slot, p_note: (f.note.trim().slice(0, 300) + (B.ref ? `\nReference photo: ${B.ref.url}` : '')).trim().slice(0, 500) });
@@ -586,6 +627,19 @@
       }
     }
   }
+  async function sendRush() {
+    const f = B.form; const today = T.today();
+    if (!f.needBy || f.needBy < today) { B.error = f.needBy ? 'That day already passed. Pick the day you need your cut by.' : 'Pick the day you need your cut by.'; render(); $('#bNeedBy')?.focus(); body.scrollTop = 0; return; }
+    B.busy = true; nextBtn.disabled = true; nextBtn.textContent = 'Sending…';
+    try {
+      const r = await LC.rpc('request_rush', { p_name: f.name.trim(), p_phone: f.phone, p_email: f.email.trim() || null, p_service_id: B.serviceId, p_addon_ids: [...B.addons], p_need_by: f.needBy, p_note: (f.note.trim().slice(0, 300) + (B.ref ? `\nReference photo: ${B.ref.url}` : '')).trim().slice(0, 500) });
+      try { if (f.remember) localStorage.setItem('lopezcuts-me', JSON.stringify({ name: f.name, phone: f.phone, email: f.email, remember: true })); else localStorage.removeItem('lopezcuts-me'); } catch { }
+      B.known = !!f.remember && knownClient(); B.editMe = false;
+      B.result = { ...r, rush: true }; B.form.note = ''; B.form.needBy = ''; saveRef(null); B.busy = false; go(3);
+    } catch (e) {
+      B.busy = false; B.error = e.message; if (/name|number|email/i.test(e.message)) B.editMe = true; render(); body.scrollTop = 0;
+    }
+  }
   const manageUrl = token => (LC.mode === 'live' && LC.config.siteUrl && !/localhost|127\.0\.0\.1/.test(location.host) ? location.origin + location.pathname : location.href.split('#')[0]) + '#manage-' + token;
   function gcal(r) {
     const f = d => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -594,6 +648,17 @@
   }
   function stepDone() {
     const r = B.result;
+    if (r && r.rush) return h('div', { class: 'done' },
+      h('div', { class: 'done-check' }, icon('check')),
+      h('h3', {}, `Got it, ${B.form.name.split(' ')[0]}!`),
+      h('p', { class: 'muted' }, 'Miguel just got your request and will reach out shortly to lock in your time. Usually within 24 hours, never more than 72, sometimes the same day.'),
+      h('div', { class: 'big-ticket' },
+        h('span', { class: 'price' }, money(r.price)),
+        h('span', { class: 'when' }, 'Need it by'),
+        h('span', { style: 'font:400 1.6rem/1 var(--display)' }, T.dayLabel(r.need_by, { weekday: 'long', month: 'short', day: 'numeric' })),
+        h('span', { class: 'what' }, `${r.service}${r.addons?.length ? ' + ' + r.addons.join(' + ') : ''} · time coming soon`)),
+      h('p', { class: 'muted small' }, 'Check your email for a copy. Once Miguel sets your time, you get a "You\'re booked" email and a reminder the day before.'),
+      h('div', { class: 'done-actions' }, h('button', { class: 'btn gold', type: 'button', onclick: () => sheet.close() }, 'Done')));
     return h('div', { class: 'done' },
       h('div', { class: 'done-check' }, icon('check')),
       h('h3', {}, `See you soon, ${B.form.name.split(' ')[0]}!`),
@@ -614,8 +679,8 @@
   // ---------------- Cut card + bring a friend (on the client's booking link) ----------------
   function bookSame(cut) {
     const mains = state.services.filter(x => !x.is_addon && x.bookable && x.active);
-    const same = mains.find(x => x.id === cut.service_id && !x.first_visit_only);
-    const svcId = (same || mains.find(x => !x.first_visit_only && !/hometown/i.test(x.name)) || mains[0])?.id;
+    const same = mains.find(x => x.id === cut.service_id && !x.first_visit_only && !x.on_request);
+    const svcId = (same || mains.find(x => !x.first_visit_only && !x.on_request && !/hometown/i.test(x.name)) || mains[0])?.id;
     const when = T.date(cut.date, { month: 'short', day: 'numeric' });
     sheet.close();
     openBooking({ serviceId: svcId, addons: cut.addon_ids || [], note: `Same as my last cut (${when}).`, ref: cut.photo ? { url: absUrl(cut.photo), cat: 'My last cut' } : null });

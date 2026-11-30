@@ -16,6 +16,9 @@
 // address on a domain verified in Resend, e.g. "Lopez Cuts <bookings@lopezcuts.com>".
 // Reminder emails: the database calls this hourly with { cron: 'reminders' } when an appointment
 // is 12 to 24 hours away. { cron: 'links' } works the same way for booking links clients ask for.
+// Skip the Line: when a client sends a request, the database calls this with { cron: 'rush' }.
+// It claims each new request once, then sends your phone alert, your email and the client's
+// "request received" email (no time in it: you pick the time from Heads up).
 // Reminder details: the database picks appointments The function asks the database which ones are due and claims them,
 // so a fake call can only send reminders that were due anyway, and never twice.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
@@ -90,6 +93,41 @@ Deno.serve(async (req) => {
   if (!keys) return json({ error: 'Could not create notification keys. Did you run the notifications SQL?' }, 500);
   webpush.setVapidDetails('mailto:miguel@lopezcuts.com', keys.public_key, keys.private_key);
 
+  // ---- Skip the Line requests ----
+  if (payload?.cron === 'rush') {
+    const { data: ids, error } = await sb.rpc('claim_rush_alerts');
+    if (error) return json({ error: 'Skip the Line is not set up yet. Run the skip the line SQL.' }, 500);
+    const { data: st } = await sb.from('settings').select('*').eq('id', 1).maybeSingle();
+    const results: Record<string, unknown>[] = [];
+    for (const id of ((ids ?? []) as string[]).slice(0, 20)) {
+      const out: Record<string, unknown> = { id };
+      try {
+        const { data: r } = await sb.from('rush_requests').select('*').eq('id', id).maybeSingle();
+        if (!r || r.status !== 'open') { out.skipped = 'not open'; results.push(out); continue; }
+        const [{ data: c }, { data: svc }, { data: adds }] = await Promise.all([
+          sb.from('clients').select('full_name, email').eq('id', r.client_id).maybeSingle(),
+          sb.from('services').select('name').eq('id', r.service_id).maybeSingle(),
+          (r.addon_ids || []).length ? sb.from('services').select('name').in('id', r.addon_ids) : Promise.resolve({ data: [] }),
+        ]);
+        const service = [svc?.name ?? 'Skip the Line', ...((adds ?? []) as any[]).map((x) => x.name)].join(' + ');
+        const by = needBy(r.need_by);
+        const note = String(r.note || '').replace(/\n?Reference photo:\s*\S+/g, '').trim();
+        const msg = { title: `⚡ Skip the Line: ${c?.full_name || 'A client'}`, body: `Needs a cut by ${by}${note ? ` · "${note.slice(0, 120)}"` : ''} · $${Number(r.price).toFixed(0)} · tap to find a time`, url: '/owner#today', tag: 'rush-' + r.id };
+        const { data: subs } = await sb.from('push_subscriptions').select('*, profiles!inner(role, active)').eq('profiles.active', true).in('profiles.role', ['owner', 'manager']);
+        const want = (subs ?? []).filter((x: any) => x.notify_bookings !== false);
+        out.sent = await sendAll(sb, want, msg); out.devices = want.length;
+        out.emailed = st?.email_bookings !== false ? await sendEmail(st?.notify_email, msg, req) : 'off';
+        out.clientEmail = 'off';
+        if (st?.email_clients !== false) {
+          try { out.clientEmail = await sendRushEmail(r, c, service, by, note, st); }
+          catch (e: any) { out.clientEmail = 'failed: ' + String(e?.message || e).slice(0, 160); }
+        }
+      } catch (e: any) { out.failed = String(e?.message || e).slice(0, 160); }
+      results.push(out);
+    }
+    return json({ kind: 'rush', results });
+  }
+
   // ---- calls from the owner app ----
   if (payload?.action) {
     const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
@@ -153,11 +191,14 @@ Deno.serve(async (req) => {
   const { error: dup } = await sb.from('push_sent').insert({ appointment_id: a.id, kind: kind === 'moved' ? 'moved ' + a.starts_at : kind });
   if (dup) return json({ skipped: 'already notified' });
 
-  const [{ data: st }, { data: c }, { data: svc }] = await Promise.all([
+  const [{ data: st }, { data: c }, { data: svc }, { data: rush }] = await Promise.all([
     sb.from('settings').select('*').eq('id', 1).maybeSingle(),
     sb.from('clients').select('full_name, email, ref_code').eq('id', a.client_id).maybeSingle(),
     sb.from('services').select('name').eq('id', a.service_id).maybeSingle(),
+    kind === 'manual' ? sb.from('rush_requests').select('id').eq('appointment_id', a.id).limit(1) : Promise.resolve({ data: null }),
   ]);
+  // a time Miguel picked for a Skip the Line request gets its own wording in the "You're booked" email
+  if (kind === 'manual' && rush && rush.length) a.from_rush = true;
   // checked out: the client gets a thank-you email (no phone alert, you're the one who checked them out)
   if (kind === 'completed') {
     let clientEmail = 'off';
@@ -273,7 +314,9 @@ async function sendClientEmail(kind: string, a: any, c: any, service: string, st
   const byClient = a.cancelled_by === 'client';
   const copy = ({
     booked: { subject: `You're booked: ${day} at ${t(a.starts_at)}`, head: `You're booked, ${first}!`, lead: 'Here are your appointment details.', btn: 'View or change my booking', href: link },
-    manual: { subject: `You're booked: ${day} at ${t(a.starts_at)}`, head: `You're booked, ${first}!`, lead: 'Miguel added this appointment for you. Here are the details.', btn: 'View or change my booking', href: link },
+    manual: a?.from_rush
+      ? { subject: `You're booked: ${day} at ${t(a.starts_at)}`, head: `You're in, ${first}!`, lead: 'Miguel found you a time for your Skip the Line cut. Here are the details.', btn: 'View or change my booking', href: link }
+      : { subject: `You're booked: ${day} at ${t(a.starts_at)}`, head: `You're booked, ${first}!`, lead: 'Miguel added this appointment for you. Here are the details.', btn: 'View or change my booking', href: link },
     moved: { subject: `New time: ${day} at ${t(a.starts_at)}`, head: 'Your appointment moved', lead: oldWhen ? `It was ${oldWhen}. Here is your new time.` : 'Here is your new time.', btn: 'View or change my booking', href: link },
     link: { subject: `Your booking link: ${day} at ${t(a.starts_at)}`, head: 'Change or cancel your appointment', lead: `Hi ${first}, you asked for your booking link. Tap the button to change your time or cancel. If this wasn't you, you can ignore this email.`, btn: 'Change or cancel my booking', href: link },
     reminder: { subject: `Reminder: your cut is ${day} at ${t(a.starts_at)}`, head: `See you soon, ${first}!`, lead: 'A quick reminder about your appointment.', btn: 'View or change my booking', href: link },
@@ -306,4 +349,46 @@ ${foot ? `<p style="margin:0 0 14px;color:#666;font-size:14px">${esc(foot)}</p>`
   if (r.ok) return 'sent';
   const j = await r.json().catch(() => ({}));
   return 'failed: ' + String(j.message ?? r.statusText).slice(0, 200);
+}
+
+// "Thursday, Dec 3" for a Skip the Line deadline (a plain date, no time zone shift)
+function needBy(d: string | null | undefined) {
+  if (!d) return 'soon';
+  const [y, m, day] = String(d).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, day, 12)).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' });
+}
+
+// Skip the Line: "Got your request" email. It never shows a time, because there isn't one yet.
+async function sendRushEmail(r: any, c: any, service: string, by: string, note: string, st: any) {
+  const key = env('RESEND_API_KEY'); const from = env('EMAIL_FROM');
+  if (!key) return 'no RESEND_API_KEY secret';
+  if (!from || /resend\.dev/i.test(from)) return 'no EMAIL_FROM on your own domain yet';
+  const to = String(r?.contact_email || c?.email || '').trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return 'client gave no email';
+  const { subject, text, html } = rushEmail(r, c, service, by, note, st);
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from, to: [to], reply_to: st?.notify_email || undefined, subject, text, html }),
+  });
+  if (res.ok) return 'sent';
+  const j = await res.json().catch(() => ({}));
+  return 'failed: ' + String(j.message ?? res.statusText).slice(0, 200);
+}
+function rushEmail(r: any, c: any, service: string, by: string, note: string, st: any) {
+  const first = String(c?.full_name || '').trim().split(' ')[0] || 'there';
+  const biz = st?.business_name || 'Lopez Cuts';
+  const esc = (x: string) => String(x).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!));
+  const head = `Got it, ${first}!`;
+  const lead = 'Miguel just got your Skip the Line request and will reach out shortly to lock in your time. That\'s usually within 24 hours and never more than 72, sometimes even the same day.';
+  const rows = [['Service', service], ['Need it by', by], ...(note ? [['Your note', note.slice(0, 300)]] : []), ['Price', `$${Number(r.price).toFixed(0)} (pay after your cut)`], ['Time', 'Miguel will reach out with one']];
+  const foot = 'Once you have a time, you\'ll get a "You\'re booked" email and a reminder the day before. Need to change something? Just reply to this email or DM @lopezcuts.dmv on Instagram.';
+  const text = `${head}\n${lead}\n\n${rows.map((x) => `${x[0]}: ${x[1]}`).join('\n')}\n\n${foot}\n\n${biz}`;
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#111;max-width:520px">
+<p style="font-size:22px;margin:0 0 4px"><b>${esc(head)}</b></p>
+<p style="margin:0 0 16px;color:#444">${esc(lead)}</p>
+<table style="border-collapse:collapse;width:100%;margin:0 0 18px">${rows.map((x) => `<tr><td style="padding:8px 12px 8px 0;color:#666;vertical-align:top;white-space:nowrap">${esc(x[0])}</td><td style="padding:8px 0"><b>${esc(x[1])}</b></td></tr>`).join('')}</table>
+<p style="margin:0 0 14px;color:#666;font-size:14px">${esc(foot)}</p>
+<p style="margin:0;color:#666;font-size:14px">${esc(biz)} · Instagram @lopezcuts.dmv</p></div>`;
+  return { subject: `Got your Skip the Line request, ${first}`, text, html };
 }
