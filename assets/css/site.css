@@ -228,6 +228,7 @@ section[id], footer[id] { scroll-margin-top: 72px; }
 .hometown .kicker { margin: 0 0 4px; }
 .hometown h3 { margin: 0 0 6px; }
 .hometown .ht-price { font-size: .7em; color: var(--gold-deep); margin-left: 8px; white-space: nowrap; }
+.hometown .ht-days { margin: 6px 0 0; font-weight: 600; color: var(--gold-deep); }
 .hometown p.muted { margin: 0; max-width: 60ch; }
 
 /* ---------- Steps ---------- */
@@ -792,3 +793,6 @@ h2.split span.gold { background: none; color: var(--gold); -webkit-text-fill-col
 /* Booking sheet: the held time from the Next opening button */
 .hold-note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; border: 1px solid rgb(215 178 99 / 45%); background: rgb(215 178 99 / 10%); margin-bottom: 14px; font-size: .92rem; line-height: 1.4; }
 .hold-note .ic { color: var(--gold-deep); margin-top: 1px; }
+.away-note { display: flex; gap: 8px; align-items: center; margin: -2px 0 10px; font-size: .9rem; color: var(--muted); }
+.away-note b { font-weight: 700; }
+.away-note .ic { color: var(--gold-deep); width: 16px; height: 16px; flex: none; }

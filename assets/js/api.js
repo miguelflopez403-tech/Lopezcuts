@@ -17,6 +17,15 @@
   // ------------------------------------------------------------------
   const T = {
     tz: 'America/Denver',
+    // Special days (like winter break in Virginia) can be in another time zone.
+    // special = { 'YYYY-MM-DD': { timezone, place } }, filled in by the site and the dashboard.
+    special: {},
+    tzFor(date) { const sp = T.special[T.day(date)]; return (sp && sp.timezone) || T.tz; },
+    tzOfDay(day) { const sp = T.special[day]; return (sp && sp.timezone) || T.tz; },
+    placeOfDay(day) { const sp = T.special[day]; return (sp && sp.place) || ''; },
+    // "ET" when a day is in another zone than the shop's, else ''
+    zoneTag(dayOrDate) { const day = typeof dayOrDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dayOrDate) ? dayOrDate : T.day(dayOrDate); const z = T.tzOfDay(day); return z === T.tz ? '' : (TZ_SHORT[z] || ''); },
+    setSpecial(rows) { const o = {}; (rows || []).forEach(r => { o[String(r.day).slice(0, 10)] = { timezone: r.timezone, place: r.place || '', services: r.service_ids || null }; }); T.special = o; },
     parts(date, tz = T.tz) {
       const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
       const o = {}; f.formatToParts(date).forEach(p => { o[p.type] = p.value; }); return o;
@@ -27,7 +36,7 @@
       return asUtc - Math.floor(date.getTime() / 1000) * 1000;
     },
     // "2026-11-04" + "15:20" in the shop's zone → Date
-    zoned(day, time, tz = T.tz) {
+    zoned(day, time, tz = T.tzOfDay(day)) {
       const [y, m, d] = day.split('-').map(Number); const [hh, mm] = time.split(':').map(Number);
       const guess = Date.UTC(y, m - 1, d, hh, mm);
       const o1 = T.offset(new Date(guess), tz); let t = guess - o1;
@@ -38,14 +47,15 @@
     today() { return T.day(new Date()); },
     addDays(day, n) { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); },
     weekday(day) { return new Date(day + 'T12:00:00Z').getUTCDay(); },
-    minutes(date, tz = T.tz) { const p = T.parts(new Date(date), tz); return (+p.hour % 24) * 60 + +p.minute; },
-    time(date, tz = T.tz) { return new Date(date).toLocaleTimeString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }); },
-    date(date, opts = { weekday: 'short', month: 'short', day: 'numeric' }, tz = T.tz) { return new Date(date).toLocaleDateString('en-US', { timeZone: tz, ...opts }); },
+    minutes(date, tz = T.tzFor(date)) { const p = T.parts(new Date(date), tz); return (+p.hour % 24) * 60 + +p.minute; },
+    time(date, tz = T.tzFor(date)) { return new Date(date).toLocaleTimeString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }); },
+    date(date, opts = { weekday: 'short', month: 'short', day: 'numeric' }, tz = T.tzFor(date)) { return new Date(date).toLocaleDateString('en-US', { timeZone: tz, ...opts }); },
     dayLabel(day, opts = { weekday: 'short', month: 'short', day: 'numeric' }) { return new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', ...opts }); },
     hm(mins) { const h = Math.floor(mins / 60), m = mins % 60; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; },
     fmtHm(hm) { const [h, m] = hm.split(':').map(Number); return `${(h % 12) || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'AM' : 'PM'}`; },
   };
 
+  const TZ_SHORT = { 'America/New_York': 'ET', 'America/Chicago': 'CT', 'America/Denver': 'MT', 'America/Phoenix': 'MST', 'America/Los_Angeles': 'PT' };
   const money = (n, cents = false) => { const v = Number(n || 0); return (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: 2 }); };
   const normPhone = p => { let d = String(p || '').replace(/\D/g, ''); if (d.length === 10) d = '1' + d; return d.length >= 11 && d.length <= 15 ? d : null; };
   const fmtPhone = p => { const d = String(p || '').replace(/\D/g, ''); const x = d.length === 11 && d[0] === '1' ? d.slice(1) : d; return x.length === 10 ? `(${x.slice(0, 3)}) ${x.slice(3, 6)}-${x.slice(6)}` : (p || ''); };
@@ -191,6 +201,7 @@
         staff_invites: [{ email: 'newbarber@example.com', role: 'employee', staff_id: null, full_name: 'Example invite', created_at: now.toISOString(), accepted_at: null }],
         working_hours: [],
         time_off: [],
+        special_hours: [],
         services: [
           { id: SVC.first, name: 'First Time Haircut', description: 'Your first cut with Miguel. Fade, taper, lineup or scissor cut, up to 40 minutes.', is_addon: false, duration_min: 40, price: 25, new_client_price: null, first_visit_only: true, bookable: true, active: true, sort: 0 },
           { id: SVC.cut, name: 'Returning Client Haircut', description: 'Welcome back. Fade, taper, lineup or scissor cut, up to 40 minutes.', is_addon: false, duration_min: 40, price: 30, new_client_price: null, first_visit_only: false, bookable: true, active: true, sort: 1 },
@@ -282,6 +293,7 @@
     function upgrade() {
       let changed = ensureCodes() > 0;
       const st = db.settings[0]; if (st && st.referral_credit == null) { st.referral_credit = 0; changed = true; }
+      if (!db.special_hours) { db.special_hours = []; changed = true; }
       // a sample cut card so the preview shows one
       if (!db.appointments.some(a => 'cut_notes' in a)) {
         const done = db.appointments.filter(a => a.status === 'completed').sort((x, y) => +new Date(y.starts_at) - +new Date(x.starts_at));
@@ -349,10 +361,14 @@
       const busy = db.appointments.filter(a => a.staff_id === staffId && (a.status === 'booked' || a.status === 'confirmed')).map(a => [+new Date(a.starts_at) - buf, +new Date(a.ends_at) + buf])
         .concat(db.time_off.filter(o => o.staff_id === staffId).map(o => [+new Date(o.starts_at), +new Date(o.ends_at)]));
       const out = new Set();
-      db.working_hours.filter(h => h.staff_id === staffId && h.weekday === T.weekday(day)).forEach(h => {
-        const ws = +T.zoned(day, h.start_time.slice(0, 5), s.timezone), we = +T.zoned(day, h.end_time.slice(0, 5), s.timezone);
+      // a special day replaces the weekly hours, in that day's time zone
+      const sp = (db.special_hours || []).filter(x => x.staff_id === staffId && x.day === day);
+      const hours = sp.length ? sp.map(x => ({ ...x, tz: x.timezone })) : db.working_hours.filter(h => h.staff_id === staffId && h.weekday === T.weekday(day)).map(h => ({ ...h, tz: s.timezone }));
+      hours.forEach(h => {
+        const ws = +T.zoned(day, h.start_time.slice(0, 5), h.tz), we = +T.zoned(day, h.end_time.slice(0, 5), h.tz);
         const cand = [];
         for (let t = ws; t + D <= we; t += s.slot_interval_min * 6e4) cand.push(t);
+        if (we - D >= ws) cand.push(we - D);
         if (gapsOn) busy.forEach(([bs, be]) => { if (be >= ws && be + D <= we) cand.push(be); if (bs - D >= ws && bs <= we) cand.push(bs - D); });
         cand.forEach(t => {
           if (forStaff) { if (t < now - 15 * 6e4) return; }
@@ -394,6 +410,15 @@
       get_public_settings() { const s = S(); return { business_name: s.business_name, timezone: s.timezone, phone: s.phone, instagram: s.instagram, booking_open: s.booking_open, booking_window_days: s.booking_window_days, min_notice_min: s.min_notice_min, cancel_cutoff_hours: s.cancel_cutoff_hours, booksy_rating: s.booksy_rating, booksy_review_count: s.booksy_review_count }; },
       get_available_slots({ p_staff_id, p_day, p_duration }) { return slots(p_staff_id, p_day, p_duration, false); },
       get_available_slots_staff({ p_staff_id, p_day, p_duration }) { if (!isStaff()) return []; return slots(p_staff_id, p_day, p_duration, true); },
+      get_special_days({ p_from, p_days }) {
+        const to = T.addDays(p_from, Math.min(Math.max(p_days || 93, 1), 200)); const seen = new Map();
+        (db.special_hours || []).filter(x => x.day >= p_from && x.day <= to && (db.staff.find(st => st.id === x.staff_id) || {}).active).forEach(x => {
+          const k = x.day; const r = seen.get(k);
+          if (!r) seen.set(k, { day: x.day, timezone: x.timezone, place: x.place, opens: x.start_time, closes: x.end_time, service_ids: x.service_ids && x.service_ids.length ? [...x.service_ids] : null });
+          else { if (x.start_time < r.opens) r.opens = x.start_time; if (x.end_time > r.closes) r.closes = x.end_time; }
+        });
+        return [...seen.values()].sort((a, b) => a.day < b.day ? -1 : 1);
+      },
       get_open_days({ p_staff_id, p_from, p_days, p_duration }) { const out = []; for (let i = 0; i < Math.min(p_days || 14, 93); i++) { const day = T.addDays(p_from, i); out.push({ day, openings: slots(p_staff_id, day, p_duration, false).length }); } return out; },
       book_appointment({ p_name, p_phone, p_email, p_service_id, p_addon_ids, p_staff_id, p_starts_at, p_note }) {
         const s = S(); if (!s.booking_open) fail(`Online booking is paused right now. Please DM @lopezcuts.dmv on Instagram to book.`);
