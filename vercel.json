@@ -1,6 +1,9 @@
 {
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    { "source": "/university-of-utah-barber", "destination": "/", "permanent": true }
+  ],
   "headers": [
     {
       "source": "/(.*)",
