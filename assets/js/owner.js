@@ -583,16 +583,31 @@
     add('confirm', 'New bookings to confirm', D.appointments.filter(a => a.status === 'booked' && +new Date(a.starts_at) > now).sort(by('starts_at'))
       .map(a => ['warn', `${who(a)}: ${svcName(a)}, ${whenLabel(a.starts_at)}.`, 'Confirm', () => setStatus(a, 'confirmed')]));
 
-    const byId = new Map(D.appointments.map(a => [a.id, a])); const movedIds = new Set(); const moved = [];
+    // Moved or cancelled: every time change and cancellation from the last week, by the client
+    // (from their link) or by you, newest first. A booking that was moved and then cancelled
+    // only shows as cancelled.
+    const changes = []; const listed = new Set(); const upcoming = a => +new Date(a.starts_at) > now;
+    D.appointments.filter(a => a.status === 'cancelled' && a.cancelled_at && +new Date(a.cancelled_at) > week && upcoming(a)).forEach(a => {
+      listed.add(a.id); if (hide.has('cx' + a.id)) return;
+      const why = a.cancel_reason ? ` ("${String(a.cancel_reason).slice(0, 80)}")` : '';
+      const msg = a.cancelled_by === 'client' ? `${who(a)} cancelled ${whenLabel(a.starts_at)}${why}. That time is open again.` : `You cancelled ${who(a)} on ${whenLabel(a.starts_at)}${why}. That time is open again.`;
+      changes.push([a.cancelled_at, ['bad', msg, 'Got it', () => markSeen('cx' + a.id)]]);
+    });
+    const live = a => ['booked', 'confirmed'].includes(a.status) && upcoming(a);
+    D.appointments.filter(a => a.moved_at && +new Date(a.moved_at) > week && live(a)).forEach(a => {
+      listed.add(a.id); const k = 'mv' + a.id + a.moved_at; if (hide.has(k)) return;
+      const was = a.moved_from ? ` It was ${whenLabel(a.moved_from)}.` : '';
+      const msg = a.moved_by === 'client' ? `${who(a)} moved to ${whenLabel(a.starts_at)}.${was}` : `You moved ${who(a)} to ${whenLabel(a.starts_at)}.${was}`;
+      changes.push([a.moved_at, [a.moved_by === 'client' ? 'warn' : 'info', msg, 'Got it', () => markSeen(k)]]);
+    });
+    // moves made before bookings kept their own move record only exist as "you moved it" texts
+    const byId = new Map(D.appointments.map(a => [a.id, a]));
     (D.sms_outbox || []).filter(m => m.kind === 'rescheduled' && +new Date(m.created_at) > week).sort(by('created_at', -1)).forEach(m => {
       const a = byId.get(m.appointment_id); const k = 'mv' + m.id;
-      if (!a || movedIds.has(a.id) || hide.has(k) || !['booked', 'confirmed'].includes(a.status) || +new Date(a.starts_at) < now) return;
-      movedIds.add(a.id); moved.push(['info', `${who(a)} is now ${whenLabel(a.starts_at)}.`, 'Got it', () => markSeen(k)]);
+      if (!a || listed.has(a.id) || !live(a)) return; listed.add(a.id); if (hide.has(k)) return;
+      changes.push([m.created_at, ['info', `You moved ${who(a)} to ${whenLabel(a.starts_at)}.`, 'Got it', () => markSeen(k)]]);
     });
-    add('moved', 'Moved appointments', moved);
-
-    add('cancelled', 'Cancellations', D.appointments.filter(a => a.status === 'cancelled' && a.cancelled_by === 'client' && a.cancelled_at && +new Date(a.cancelled_at) > week && +new Date(a.starts_at) > now && !hide.has('cx' + a.id)).sort(by('cancelled_at', -1))
-      .map(a => ['bad', `${who(a)} cancelled ${whenLabel(a.starts_at)}${a.cancel_reason ? ` ("${String(a.cancel_reason).slice(0, 80)}")` : ''}. That time is open again.`, 'Got it', () => markSeen('cx' + a.id)]));
+    add('moved', 'Moved or cancelled', changes.sort((x, y) => new Date(y[0]) - new Date(x[0])).map(x => x[1]));
 
     const stale = D.appointments.filter(a => ['booked', 'confirmed'].includes(a.status) && +new Date(a.ends_at) < now);
     add('stale', 'Past bookings still open', stale.length ? [['warn', `${stale.length} past booking${stale.length > 1 ? 's are' : ' is'} still open. Check out or mark no-show.`, 'Show', () => openStale(stale)]] : []);

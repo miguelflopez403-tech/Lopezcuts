@@ -498,7 +498,7 @@
         const startIso = new Date(p_starts_at).toISOString(); const dur = Math.round((+new Date(a.ends_at) - +new Date(a.starts_at)) / 6e4);
         if (startIso === new Date(a.starts_at).toISOString()) fail('Please pick a different time.');
         if (!slots(a.staff_id, T.day(startIso), dur, false).includes(startIso)) fail('Sorry, that time was just taken. Please pick another one.');
-        a.starts_at = startIso; a.ends_at = new Date(+new Date(startIso) + dur * 6e4).toISOString(); a.reminder_sent_at = null; commit('appointments'); return bookingView(a);
+        Object.assign(a, { moved_at: new Date().toISOString(), moved_from: a.starts_at, moved_by: 'client' }); a.starts_at = startIso; a.ends_at = new Date(+new Date(startIso) + dur * 6e4).toISOString(); a.reminder_sent_at = null; commit('appointments'); return bookingView(a);
       },
       submit_review({ p_token, p_rating, p_body, p_display_name }) {
         const a = db.appointments.find(x => x.manage_token === p_token);
@@ -620,7 +620,10 @@
           if (['booked', 'confirmed'].includes(next.status) && db.appointments.some(a => a.id !== r.id && a.staff_id === next.staff_id && ['booked', 'confirmed'].includes(a.status) && overlaps(+new Date(a.starts_at), +new Date(a.ends_at), +new Date(next.starts_at), +new Date(next.ends_at)))) throw new ApiError('That overlaps another booking.');
         }
         const before = { ...r };
-        Object.assign(r, patch); audit(table, 'update', r);
+        Object.assign(r, patch);
+        // same as the appointments_track_moves trigger: a time change is stamped on the booking
+        if (table === 'appointments' && r.starts_at !== before.starts_at && ['booked', 'confirmed'].includes(before.status) && ['booked', 'confirmed'].includes(r.status)) Object.assign(r, { moved_at: new Date().toISOString(), moved_from: before.starts_at, moved_by: 'shop' });
+        audit(table, 'update', r);
         if (table === 'appointments' && +new Date(r.starts_at) > Date.now()) {
           const live = x => ['booked', 'confirmed'].includes(x);
           if (r.status === 'cancelled' && live(before.status) && (r.cancelled_by || 'shop') === 'shop') queueText('cancelled', r);
