@@ -2270,3 +2270,35 @@ select 'skip the line ready' as status,
        to_regclass('public.rush_requests') is not null as table_ok,
        (select count(*) from public.services where on_request and active) as skip_services,
        (select count(*) from pg_proc where proname in ('request_rush', 'claim_rush_alerts', 'schedule_rush', 'check_on_request')) as functions;
+
+
+-- =====================================================================
+--  MOVED AND CANCELLED (also in updates/2026-12-01-moved-and-cancelled.sql)
+-- =====================================================================
+alter table public.appointments add column if not exists moved_at   timestamptz;  -- last time change
+alter table public.appointments add column if not exists moved_from timestamptz;  -- the time before that change
+alter table public.appointments add column if not exists moved_by   text;         -- client or shop
+
+create or replace function public.appointments_track_moves()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.starts_at is distinct from old.starts_at
+     and old.status in ('booked', 'confirmed') and new.status in ('booked', 'confirmed') then
+    new.moved_at   := now();
+    new.moved_from := old.starts_at;
+    -- reschedule_booking (the client's link) sets this flag; anything else is the shop
+    new.moved_by   := case when coalesce(current_setting('lopezcuts.moved_by', true), '') = 'client' then 'client' else 'shop' end;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.appointments_track_moves() from public, anon, authenticated;
+drop trigger if exists appointments_track_moves on public.appointments;
+create trigger appointments_track_moves before update of starts_at on public.appointments
+  for each row execute function public.appointments_track_moves();
+
+-- Moves you made in the owner app before today were only recorded as texts; copy them over.
+update public.appointments a
+   set moved_at = m.created_at, moved_by = 'shop'
+  from (select distinct on (appointment_id) appointment_id, created_at
+          from public.sms_outbox where kind = 'rescheduled' order by appointment_id, created_at desc) m
+ where m.appointment_id = a.id and a.moved_at is null;
