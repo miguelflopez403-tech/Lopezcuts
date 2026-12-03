@@ -562,11 +562,20 @@
   async function markSent(a, notify) { await run(() => LC.update('appointments', a.id, { reminder_sent_at: new Date().toISOString() }), notify ? 'Marked as sent' : null); refresh(['appointments']); }
   // Heads up: alerts grouped into dropdowns, with a count badge on the ones that need you.
   // "Got it" taps are kept on this device (they only hide an alert, nothing else changes).
+  // A client who cancels and books a new time within the hour really moved their cut.
+  // Returns the new booking, or null.
+  const rebookOf = a => {
+    if (a.status !== 'cancelled' || a.cancelled_by !== 'client' || !a.cancelled_at) return null;
+    const cx = +new Date(a.cancelled_at);
+    return D.appointments.filter(b => b.id !== a.id && b.client_id === a.client_id && ['booked', 'confirmed'].includes(b.status)
+      && +new Date(b.created_at) > cx - 10 * 6e4 && +new Date(b.created_at) < cx + 60 * 6e4).sort(by('created_at'))[0] || null;
+  };
   const SEEN_KEY = 'lc_heads_seen';
   const seen = () => { try { return new Set(JSON.parse(localStorage.getItem(SEEN_KEY) || '[]')); } catch { return new Set(); } };
   const markSeen = k => { try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen(), k].slice(-300))); } catch { } render(); };
   const whenLabel = t => `${T.date(t, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(t)}${T.zoneTag(T.day(t)) ? ' ' + T.zoneTag(T.day(t)) : ''}`;
   UI.headsOpen = UI.headsOpen || {};
+  const upcomingAt = (a, now) => +new Date(a.starts_at) > now;
   function headsUpCard() {
     const now = Date.now(); const today = T.today(); const week = now - 7 * 864e5; const hide = seen();
     const who = a => client(a.client_id)?.full_name || 'A client';
@@ -580,22 +589,29 @@
       return ['warn', `${who(r)} needs a cut by ${needByLabel(r.need_by)}. ${rushClock(r)}${note ? ` "${note.slice(0, 90)}${note.length > 90 ? '…' : ''}"` : ''}`, 'Find a time', () => openRush(r)];
     }));
 
+    // which client cancellations were really a cancel-and-rebook (new booking id -> the cancelled one)
+    const rebooked = new Map();
+    D.appointments.forEach(a => { const b = rebookOf(a); if (b && upcomingAt(a, now)) rebooked.set(b.id, a); });
     add('confirm', 'New bookings to confirm', D.appointments.filter(a => a.status === 'booked' && +new Date(a.starts_at) > now).sort(by('starts_at'))
-      .map(a => ['warn', `${who(a)}: ${svcName(a)}, ${whenLabel(a.starts_at)}.`, 'Confirm', () => setStatus(a, 'confirmed')]));
+      .map(a => { const old = rebooked.get(a.id); return ['warn', `${who(a)}: ${svcName(a)}, ${whenLabel(a.starts_at)}.${old ? ` Moved from ${whenLabel(old.starts_at)}, which is open again.` : ''}`, 'Confirm', () => setStatus(a, 'confirmed')]; }));
 
     // Moved or cancelled: every time change and cancellation from the last week, by the client
     // (from their link) or by you, newest first. A booking that was moved and then cancelled
     // only shows as cancelled.
-    const changes = []; const listed = new Set(); const upcoming = a => +new Date(a.starts_at) > now;
+    const changes = []; const listed = new Set(); const upcoming = a => upcomingAt(a, now); let clientChange = false;
     D.appointments.filter(a => a.status === 'cancelled' && a.cancelled_at && +new Date(a.cancelled_at) > week && upcoming(a)).forEach(a => {
       listed.add(a.id); if (hide.has('cx' + a.id)) return;
       const why = a.cancel_reason ? ` ("${String(a.cancel_reason).slice(0, 80)}")` : '';
+      const nb = rebookOf(a);
+      if (nb) { clientChange = true; changes.push([a.cancelled_at, ['warn', `${who(a)} moved from ${whenLabel(a.starts_at)} to ${whenLabel(nb.starts_at)} (cancelled, then booked the new time). ${T.date(a.starts_at, { weekday: 'short' })} ${T.time(a.starts_at)} is open again.`, 'Got it', () => markSeen('cx' + a.id)]]); return; }
+      if (a.cancelled_by === 'client') clientChange = true;
       const msg = a.cancelled_by === 'client' ? `${who(a)} cancelled ${whenLabel(a.starts_at)}${why}. That time is open again.` : `You cancelled ${who(a)} on ${whenLabel(a.starts_at)}${why}. That time is open again.`;
       changes.push([a.cancelled_at, ['bad', msg, 'Got it', () => markSeen('cx' + a.id)]]);
     });
     const live = a => ['booked', 'confirmed'].includes(a.status) && upcoming(a);
     D.appointments.filter(a => a.moved_at && +new Date(a.moved_at) > week && live(a)).forEach(a => {
       listed.add(a.id); const k = 'mv' + a.id + a.moved_at; if (hide.has(k)) return;
+      if (a.moved_by === 'client') clientChange = true;
       const was = a.moved_from ? ` It was ${whenLabel(a.moved_from)}.` : '';
       const msg = a.moved_by === 'client' ? `${who(a)} moved to ${whenLabel(a.starts_at)}.${was}` : `You moved ${who(a)} to ${whenLabel(a.starts_at)}.${was}`;
       changes.push([a.moved_at, [a.moved_by === 'client' ? 'warn' : 'info', msg, 'Got it', () => markSeen(k)]]);
@@ -608,6 +624,8 @@
       changes.push([m.created_at, ['info', `You moved ${who(a)} to ${whenLabel(a.starts_at)}.`, 'Got it', () => markSeen(k)]]);
     });
     add('moved', 'Moved or cancelled', changes.sort((x, y) => new Date(y[0]) - new Date(x[0])).map(x => x[1]));
+    // a client cancelling or moving changes your day: that list opens on its own and goes first
+    if (clientChange) cats.find(c => c.key === 'moved').urgent = true;
 
     const stale = D.appointments.filter(a => ['booked', 'confirmed'].includes(a.status) && +new Date(a.ends_at) < now);
     add('stale', 'Past bookings still open', stale.length ? [['warn', `${stale.length} past booking${stale.length > 1 ? 's are' : ' is'} still open. Check out or mark no-show.`, 'Show', () => openStale(stale)]] : []);
@@ -635,12 +653,12 @@
     add('setup', 'Settings and supplies', setup, false);
 
     // the ones that need you go first; the rest keep their order
-    const sorted = [...cats.filter(c => c.items.length), ...cats.filter(c => !c.items.length)];
+    const sorted = [...cats.filter(c => c.urgent), ...cats.filter(c => c.items.length && !c.urgent), ...cats.filter(c => !c.items.length)];
     const total = cats.reduce((n, c) => n + c.items.length, 0);
     const row = ([t, m, btn, fn]) => h('div', { class: 'alert ' + t }, icon(t === 'info' ? 'clock' : 'alert'), h('span', {}, m), btn ? h('button', { class: 'btn sm', type: 'button', onclick: fn }, btn) : null);
     return h('section', { class: 'card heads' }, h('div', { class: 'card-h' }, h('h2', {}, 'Heads up'), total ? h('span', { class: 'heads-total' }, `${total} need${total === 1 ? 's' : ''} you`) : h('span', { class: 'heads-total clear' }, 'All clear')),
       h('div', { class: 'heads-list' }, sorted.map(c => {
-        const d = h('details', { class: 'heads-cat' + (c.items.length ? ' has' : ''), open: !!UI.headsOpen[c.key], ontoggle: e => { UI.headsOpen[c.key] = e.currentTarget.open; } },
+        const d = h('details', { class: 'heads-cat' + (c.items.length ? ' has' : '') + (c.urgent ? ' urgent' : ''), open: c.key in UI.headsOpen ? !!UI.headsOpen[c.key] : !!c.urgent, ontoggle: e => { UI.headsOpen[c.key] = e.currentTarget.open; } },
           h('summary', {}, h('span', { class: 'heads-name' }, c.title), c.items.length ? h('span', { class: 'heads-badge' }, String(c.items.length)) : h('span', { class: 'heads-none' }, 'None'), icon('right')),
           h('div', { class: 'stack heads-body' }, c.items.length ? c.items.map(row) : [h('p', { class: 'muted small' }, 'Nothing here right now.')]));
         return d;
@@ -953,6 +971,9 @@
     const mine = a => isAdmin() || a.staff_id === ME.staff_id;
     const appts = D.appointments.filter(a => a.status !== 'cancelled' && mine(a));
     const byDay = new Map(); appts.forEach(a => { const d = T.day(a.starts_at); (byDay.get(d) || byDay.set(d, []).get(d)).push(a); });
+    // cancelled in the last week and still ahead: shown faded so a newly open time explains itself
+    const cxDay = new Map(); D.appointments.filter(a => a.status === 'cancelled' && mine(a) && a.cancelled_at && +new Date(a.cancelled_at) > now - 7 * 864e5 && +new Date(a.starts_at) > now)
+      .forEach(a => { const d = T.day(a.starts_at); (cxDay.get(d) || cxDay.set(d, []).get(d)).push(a); });
     const schedStaff = D.staff.filter(s => isAdmin() || s.id === ME.staff_id).map(s => s.id);
     const off = d => D.time_off.some(t => T.day(t.starts_at) <= d && T.day(new Date(+new Date(t.ends_at) - 1)) >= d);
     const first = UI.schedPast ? T.addDays(today, -14) : today;
@@ -963,7 +984,8 @@
     for (let d = first; d <= last; d = T.addDays(d, 1)) {
       const list = (byDay.get(d) || []).sort(by('starts_at'));
       const working = dayHours(d, schedStaff).length > 0 && !off(d);
-      if (list.length || (working && d >= today)) days.push({ d, list, working });
+      const cx = cxDay.get(d) || [];
+      if (list.length || cx.length || (working && d >= today)) days.push({ d, list, cx, working });
     }
     const wk = T.addDays(today, 6); const weekList = appts.filter(a => { const d = T.day(a.starts_at); return d >= today && d <= wk; });
     const head = h('div', { class: 'sched-sum' },
@@ -986,7 +1008,15 @@
       });
       return box;
     };
-    const dayEl = ({ d, list, working }) => {
+    const cxRow = a => {
+      const c = client(a.client_id); const nb = rebookOf(a);
+      const note = a.cancelled_by === 'client' ? (nb ? `Moved to ${T.date(nb.starts_at, { weekday: 'short', month: 'short', day: 'numeric' })}` : `Cancelled ${T.date(a.cancelled_at, { weekday: 'short' })} ${T.time(a.cancelled_at)}`) : 'You cancelled it';
+      return h('button', { class: 'sched-row cx', type: 'button', onclick: () => openAppt(a) },
+        h('span', { class: 'sr-time' }, T.time(a.starts_at)),
+        h('span', { class: 'sr-main' }, h('b', {}, c.full_name), h('span', {}, note)),
+        h('span', { class: 'sr-right' }, pill('cancelled')));
+    };
+    const dayEl = ({ d, list, cx = [], working }) => {
       const isToday = d === today;
       const label = isToday ? 'Today' : d === T.addDays(today, 1) ? 'Tomorrow' : T.dayLabel(d, { weekday: 'long' });
       const live = list.filter(a => a.status !== 'no_show');
@@ -995,7 +1025,8 @@
           h('div', {}, h('div', { class: 'sd-name' }, label), h('div', { class: 'sd-date' }, T.dayLabel(d, { month: 'long', day: 'numeric' }) + (T.placeOfDay(d) ? ' · ' + T.placeOfDay(d) : '') + (T.zoneTag(d) ? ' · ' + T.zoneTag(d) : ''))),
           h('div', { class: 'sd-tot' }, h('span', {}, live.length ? `${live.length} client${live.length === 1 ? '' : 's'}` : 'No bookings'), isAdmin() ? h('b', {}, money(est(live))) : null, isAdmin() ? h('small', {}, d < today ? 'income' : 'est. income') : null),
           working && d >= today && oStaff ? openBox(d) : null),
-        list.length ? h('div', { class: 'sched-list' }, list.map(a => {
+        list.length || cx.length ? h('div', { class: 'sched-list' }, [...list.map(a => ({ a })), ...cx.map(a => ({ a, cx: true }))].sort((x, y) => x.a.starts_at.localeCompare(y.a.starts_at)).map(({ a, cx: isCx }) => {
+          if (isCx) return cxRow(a);
           const c = client(a.client_id); const end = +new Date(a.ends_at); const isNow = +new Date(a.starts_at) <= now && end > now;
           return h('button', { class: 'sched-row' + (end < now ? ' done' : '') + (isNow ? ' now' : ''), type: 'button', onclick: () => openAppt(a) },
             h('span', { class: 'sr-time' }, T.time(a.starts_at)),

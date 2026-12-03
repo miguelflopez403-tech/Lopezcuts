@@ -558,3 +558,10 @@ img.ref-big { width: 160px; max-width: 100%; aspect-ratio: 4 / 5; object-fit: co
 .rush-head .rush-k { font: 700 .72rem/1 var(--body, inherit); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .rush-head b { font-size: 1.35rem; line-height: 1.2; }
 .rush-sum { display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--gold); background: var(--gold-soft); line-height: 1.4; }
+
+/* cancelled times on the Schedule: faded, struck through, so the open slot explains itself */
+.sched-row.cx { opacity: .7; }
+.sched-row.cx .sr-time, .sched-row.cx .sr-main b { text-decoration: line-through; text-decoration-color: var(--bad); }
+.sched-row.cx .sr-main span { color: var(--bad); }
+/* Heads up list a client changed (cancel or move): red edge so it stands out */
+.heads-cat.urgent { border-color: var(--bad); box-shadow: inset 3px 0 0 var(--bad); }
