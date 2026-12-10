@@ -179,6 +179,8 @@
   }
 
   // "Remember me" (owner only): this device stays signed in for 30 days instead of locking after 30 idle minutes.
+  // The 30 days restart each time the device is used, so a device in regular use stays remembered.
+  // An idle sign-out only signs out this device, not the owner's other devices.
   const REM_KEY = 'lc-remember-until', REM_DAYS = 30;
   const remembered = () => { try { return +localStorage.getItem(REM_KEY) > Date.now(); } catch { return false; } };
   const setRemember = on => { try { on ? localStorage.setItem(REM_KEY, String(Date.now() + REM_DAYS * 864e5)) : localStorage.removeItem(REM_KEY); } catch { } };
@@ -198,10 +200,10 @@
   const IDLE_MS = 30 * 60 * 1000, LAST_KEY = 'lc-last-active';
   const savedActive = () => { try { return +localStorage.getItem(LAST_KEY) || 0; } catch { return 0; } };
   let lastActive = Date.now(), lastSaved = 0;
-  const touch = () => { lastActive = Date.now(); if (entered && lastActive - lastSaved > 15000) { lastSaved = lastActive; try { localStorage.setItem(LAST_KEY, String(lastActive)); } catch { } } };
+  const touch = () => { lastActive = Date.now(); if (entered && lastActive - lastSaved > 15000) { lastSaved = lastActive; try { localStorage.setItem(LAST_KEY, String(lastActive)); } catch { } if (remembered()) setRemember(true); } };
   ['pointerdown', 'keydown', 'scroll'].forEach(ev => addEventListener(ev, touch, { passive: true, capture: true }));
   const idleTooLong = () => !remembered() && Date.now() - Math.max(lastActive, 0) > IDLE_MS;
-  async function idleLock() { entered = false; setRemember(false); await LC.auth.signOut(); showLogin('You were signed out after 30 minutes of inactivity.'); }
+  async function idleLock() { entered = false; setRemember(false); await LC.auth.signOut('local'); showLogin('You were signed out after 30 minutes of inactivity.'); }
   setInterval(() => { if (LC.mode === 'live' && entered && idleTooLong()) idleLock(); }, 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && LC.mode === 'live' && entered && idleTooLong()) idleLock(); });
 
@@ -1914,7 +1916,7 @@
       const fresh = signedInAt && Date.now() - signedInAt < IDLE_MS;
       if (fresh) { justSignedIn = true; try { localStorage.setItem(LAST_KEY, String(Date.now())); } catch { } }
       const last = savedActive();
-      if (LC.mode === 'live' && !fresh && !remembered() && last && Date.now() - last > IDLE_MS) { setRemember(false); await LC.auth.signOut(); return showLogin('You were signed out after 30 minutes of inactivity.'); }
+      if (LC.mode === 'live' && !fresh && !remembered() && last && Date.now() - last > IDLE_MS) { setRemember(false); await LC.auth.signOut('local'); return showLogin('You were signed out after 30 minutes of inactivity.'); }
       await gate();
     } catch (e) { showLogin(e.message); }
   })();
