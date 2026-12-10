@@ -142,7 +142,7 @@
           await ready;
           return q(sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } }));
         },
-        async signOut() { await ready; await sb.auth.signOut(); },
+        async signOut(scope) { await ready; await sb.auth.signOut(scope ? { scope } : undefined); },
         async setPassword(password) { await ready; return q(sb.auth.updateUser({ password })); },
         async profile() {
           await ready; const { data: { user } } = await sb.auth.getUser(); if (!user) return null;
