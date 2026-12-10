@@ -1909,8 +1909,12 @@
       const s = await LC.auth.session();
       if (!s) return LC.mode === 'demo' ? showDemoLogin() : showLogin();
       // Reopened after 30+ idle minutes on a device that isn't remembered: sign in again.
+      // A fresh sign-in (emailed link) is not an idle return, even if this device's last-active stamp is old.
+      const signedInAt = Date.parse(s.user?.last_sign_in_at || '') || 0;
+      const fresh = signedInAt && Date.now() - signedInAt < IDLE_MS;
+      if (fresh) { justSignedIn = true; try { localStorage.setItem(LAST_KEY, String(Date.now())); } catch { } }
       const last = savedActive();
-      if (LC.mode === 'live' && !remembered() && last && Date.now() - last > IDLE_MS) { setRemember(false); await LC.auth.signOut(); return showLogin('You were signed out after 30 minutes of inactivity.'); }
+      if (LC.mode === 'live' && !fresh && !remembered() && last && Date.now() - last > IDLE_MS) { setRemember(false); await LC.auth.signOut(); return showLogin('You were signed out after 30 minutes of inactivity.'); }
       await gate();
     } catch (e) { showLogin(e.message); }
   })();
