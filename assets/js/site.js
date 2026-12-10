@@ -405,17 +405,17 @@
   try { const saved = JSON.parse(localStorage.getItem('lopezcuts-me') || 'null'); if (saved) Object.assign(B.form, saved); } catch { }
   // Returning on the same device: details are already filled in, so the last step shows a short "Welcome back" card instead of the form.
   const validEmail = v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(v || '').trim());
-  // A returning client can book with just their mobile number and first name: the booking system matches them to
-  // Miguel's client list and uses the email already on file (it is never sent back to the browser). `quick` marks a
-  // device that was remembered that way, so it has no email saved.
-  const knownClient = () => B.form.name.trim().length >= 2 && !!LC.normPhone(B.form.phone) && (validEmail(B.form.email) || !!B.form.quick);
+  // A returning client can book with just their first and last name: the booking system finds them on Miguel's client
+  // list and uses the number and email already on file (never sent back to the browser). `quick` marks a device that
+  // was remembered that way, so it has no number or email saved.
+  const twoNames = () => B.form.name.trim().split(/\s+/).filter(Boolean).length >= 2;
+  const knownClient = () => B.form.name.trim().length >= 2 && (B.form.quick ? twoNames() : !!LC.normPhone(B.form.phone) && validEmail(B.form.email));
   B.known = knownClient(); B.editMe = false; B.quickMode = null;
-  // The short form is offered first on the returning-client cut; any other service starts on the full form with a link to it.
   const quickDefault = () => { const s = svc(); return !!s && !s.first_visit_only && !s.on_request && !s.special_days_only && state.services.some(x => x.first_visit_only && x.active); };
   const firstName = () => { const n = B.form.name.trim().split(' ')[0]; return n.charAt(0).toUpperCase() + n.slice(1); };
   const usingQuick = () => (B.quickMode == null ? quickDefault() : B.quickMode);
   // True when this booking goes in without an email typed (short form, or a device remembered from the short form).
-  const noEmail = () => (B.known && !B.editMe && knownClient()) ? !validEmail(B.form.email) : usingQuick();
+  const noEmail = () => (B.known && !B.editMe && knownClient()) ? !!B.form.quick : usingQuick();
   // Reference photo: picked on /portfolio ("Use as my reference") or inside the booking sheet.
   // It rides along in the booking note as "Reference photo: <url>", and the owner dashboard shows the picture.
   const readRef = () => { try { const r = JSON.parse(localStorage.getItem('lopezcuts-ref') || 'null'); return r && r.url ? r : null; } catch { return null; } };
@@ -579,12 +579,10 @@
           h('div', {}, h('b', {}, `Welcome back, ${firstName()}!`), h('span', { class: 'muted small' }, [fmtPhone(LC.normPhone(f.phone)) || f.phone, f.email].filter(Boolean).join(' · '))),
           h('button', { class: 'btn sm', type: 'button', onclick: () => { B.editMe = true; B.quickMode = false; render(); $('#bName')?.focus(); } }, 'Not you? Edit'))]
       : usingQuick()
-      ? [h('p', { class: 'quick-lead' }, h('b', {}, 'Been here before?'), ' Just your number and first name. I already have the rest.'),
-        h('div', { class: 'field-row' },
-          h('div', { class: 'field' }, h('label', { for: 'bPhone' }, 'Mobile number'), h('input', { id: 'bPhone', type: 'tel', inputmode: 'tel', autocomplete: 'tel', required: true, placeholder: '(801) 555-1234', value: f.phone, oninput: bind('phone') })),
-          h('div', { class: 'field' }, h('label', { for: 'bName' }, 'First name'), h('input', { id: 'bName', autocomplete: 'given-name', required: true, value: f.name.trim().split(' ')[0], oninput: bind('name'), maxlength: '40' }))),
+      ? [h('p', { class: 'quick-lead' }, h('b', {}, 'Been here before?'), ' Just your first and last name. I already have the rest.'),
+        h('div', { class: 'field' }, h('label', { for: 'bName' }, 'First and last name'), h('input', { id: 'bName', autocomplete: 'name', required: true, value: f.name, oninput: bind('name'), maxlength: '80' })),
         h('button', { class: 'link-btn quick-switch', type: 'button', onclick: () => { B.quickMode = false; B.error = ''; render(); $('#bName')?.focus(); } }, 'First time booking here? Enter your details')]
-      : [h('button', { class: 'link-btn quick-switch', type: 'button', onclick: () => { B.quickMode = true; B.error = ''; render(); $('#bPhone')?.focus(); } }, 'Booked with Miguel before? Use just your number'),
+      : [h('button', { class: 'link-btn quick-switch', type: 'button', onclick: () => { B.quickMode = true; B.error = ''; render(); $('#bName')?.focus(); } }, 'Booked with Miguel before? Just use your name'),
         h('div', { class: 'field' }, h('label', { for: 'bName' }, 'Full name'), h('input', { id: 'bName', autocomplete: 'name', required: true, value: f.name, oninput: bind('name'), maxlength: '80' })),
         h('div', { class: 'field-row' },
           h('div', { class: 'field' }, h('label', { for: 'bPhone' }, 'Mobile number'), h('input', { id: 'bPhone', type: 'tel', inputmode: 'tel', autocomplete: 'tel', required: true, placeholder: '(801) 555-1234', value: f.phone, oninput: bind('phone') }), h('span', { class: 'hint' }, 'For your confirmation text. Never shared.')),
@@ -622,14 +620,14 @@
   }
   // Keep the client's details on this device (unless they unticked it) so next time is one tap.
   function rememberMe(quick) {
-    const f = B.form; if (quick) f.email = ''; f.quick = !!quick;
+    const f = B.form; if (quick) { f.email = ''; f.phone = ''; } f.quick = !!quick;
     try { if (f.remember) localStorage.setItem('lopezcuts-me', JSON.stringify({ name: f.name.trim(), phone: f.phone, email: f.email, quick: f.quick, remember: true })); else localStorage.removeItem('lopezcuts-me'); } catch { }
   }
   // The short form could not be matched to the client list: fall back to the full form once, keeping what they typed.
   function quickMiss(e) {
-    if (!/enter your email/i.test(e.message)) return false;
+    if (!/enter your email|valid phone/i.test(e.message)) return false;
     B.quickMode = false; B.editMe = true; B.form.quick = false; B.busy = false;
-    B.error = 'I couldn\'t match that number and first name, so fill this in once and you\'re set for next time.';
+    B.error = 'I couldn\'t find that name on my list, so fill this in once and you\'re set for next time.';
     render(); body.scrollTop = 0; $('#bName')?.focus(); return true;
   }
   async function next() {
@@ -638,13 +636,13 @@
     if (B.step === 2) {
       const f = B.form;
       const quick = noEmail();
-      if (f.name.trim().length < 2) { B.error = quick ? 'Please enter your first name.' : 'Please enter your full name.'; B.editMe = true; render(); $('#bName')?.focus(); return; }
-      if (!LC.normPhone(f.phone)) { B.error = 'Please enter a valid mobile number.'; B.editMe = true; render(); $('#bPhone')?.focus(); return; }
+      if (quick ? !twoNames() : f.name.trim().length < 2) { B.error = quick ? 'Please enter your first and last name.' : 'Please enter your full name.'; if (!quick) B.editMe = true; render(); $('#bName')?.focus(); return; }
+      if (!quick && !LC.normPhone(f.phone)) { B.error = 'Please enter a valid mobile number.'; B.editMe = true; render(); $('#bPhone')?.focus(); return; }
       if (!quick && !validEmail(f.email)) { B.error = f.email.trim() ? 'That email address doesn\'t look right.' : 'Please enter your email so we can send your confirmation.'; B.editMe = true; render(); $('#bEmail')?.focus(); return; }
       if (isRush()) return sendRush();
       B.busy = true; nextBtn.disabled = true; nextBtn.textContent = 'Booking…';
       try {
-        const r = await LC.rpc('book_appointment', { p_name: f.name.trim(), p_phone: f.phone, p_email: quick ? null : f.email.trim() || null, p_service_id: B.serviceId, p_addon_ids: [...B.addons], p_staff_id: B.staffId, p_starts_at: B.slot, p_note: (f.note.trim().slice(0, 300) + (B.ref ? `\nReference photo: ${B.ref.url}` : '')).trim().slice(0, 500) });
+        const r = await LC.rpc('book_appointment', { p_name: f.name.trim(), p_phone: quick ? null : f.phone, p_email: quick ? null : f.email.trim() || null, p_service_id: B.serviceId, p_addon_ids: [...B.addons], p_staff_id: B.staffId, p_starts_at: B.slot, p_note: (f.note.trim().slice(0, 300) + (B.ref ? `\nReference photo: ${B.ref.url}` : '')).trim().slice(0, 500) });
         rememberMe(quick);
         if (f.found && svc().first_visit_only && r?.token) LC.rpc('set_heard_from', { p_token: r.token, p_heard_from: f.found }).catch(() => { });
         const fc = friendCode();
@@ -663,7 +661,7 @@
     if (!f.needBy || f.needBy < today) { B.error = f.needBy ? 'That day already passed. Pick the day you need your cut by.' : 'Pick the day you need your cut by.'; render(); $('#bNeedBy')?.focus(); body.scrollTop = 0; return; }
     B.busy = true; nextBtn.disabled = true; nextBtn.textContent = 'Sending…';
     try {
-      const r = await LC.rpc('request_rush', { p_name: f.name.trim(), p_phone: f.phone, p_email: quick ? null : f.email.trim() || null, p_service_id: B.serviceId, p_addon_ids: [...B.addons], p_need_by: f.needBy, p_note: (f.note.trim().slice(0, 300) + (B.ref ? `\nReference photo: ${B.ref.url}` : '')).trim().slice(0, 500) });
+      const r = await LC.rpc('request_rush', { p_name: f.name.trim(), p_phone: quick ? null : f.phone, p_email: quick ? null : f.email.trim() || null, p_service_id: B.serviceId, p_addon_ids: [...B.addons], p_need_by: f.needBy, p_note: (f.note.trim().slice(0, 300) + (B.ref ? `\nReference photo: ${B.ref.url}` : '')).trim().slice(0, 500) });
       rememberMe(quick);
       B.known = !!f.remember && knownClient(); B.editMe = false;
       B.result = { ...r, rush: true }; B.form.note = ''; B.form.needBy = ''; saveRef(null); B.busy = false; go(3);

@@ -418,6 +418,14 @@
       if (c && c.email && first(c.full_name) && first(c.full_name) === first(name)) return String(c.email).trim().toLowerCase();
       fail('Please enter your email so we can send your confirmation.');
     }
+    // Mirrors the database: a first and last name alone is enough when exactly one client on the list has that name.
+    function phoneByName(name, p_phone, p_email) {
+      if (String(p_phone || '').trim() || String(p_email || '').trim()) fail('Please enter a valid phone number.');
+      const key = v => String(v || '').toLowerCase().replace(/[^a-z\s]/g, '').replace(/\s+/g, ' ').trim();
+      const hits = key(name).includes(' ') ? db.clients.filter(c => key(c.full_name) === key(name)) : [];
+      if (hits.length !== 1 || !hits[0].phone) fail('Please enter your email so we can send your confirmation.');
+      return hits[0].phone;
+    }
     function addonInfo(ids) { const ad = db.services.filter(x => x.is_addon && (ids || []).includes(x.id)); return { ids: ad.map(x => x.id), names: ad.map(x => x.name), price: ad.reduce((t, x) => t + +x.price, 0), dur: ad.reduce((t, x) => t + +x.duration_min, 0) }; }
 
     const RPC = {
@@ -437,7 +445,7 @@
       book_appointment({ p_name, p_phone, p_email, p_service_id, p_addon_ids, p_staff_id, p_starts_at, p_note }) {
         const s = S(); if (!s.booking_open) fail(`Online booking is paused right now. Please DM @lopezcuts.dmv on Instagram to book.`);
         const name = String(p_name || '').trim(); if (name.length < 2 || name.length > 80) fail('Please enter your full name.');
-        const phone = normPhone(p_phone); if (!phone) fail('Please enter a valid phone number.');
+        let phone = normPhone(p_phone); if (!phone) phone = phoneByName(name, p_phone, p_email);
         let email = String(p_email || '').trim().toLowerCase() || null; if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail('That email address doesn\'t look right.');
         const svc = db.services.find(x => x.id === p_service_id && x.active && x.bookable && !x.is_addon); if (!svc) fail('Please choose a service.');
         const ad = addonInfo(p_addon_ids); const dur = svc.duration_min + ad.dur;
@@ -532,7 +540,7 @@
       request_rush({ p_name, p_phone, p_email, p_service_id, p_addon_ids, p_need_by, p_note }) {
         const s = S(); if (!s.booking_open) fail(`Online booking is paused right now. Please DM @lopezcuts.dmv on Instagram to book.`);
         const name = String(p_name || '').trim(); if (name.length < 2 || name.length > 80) fail('Please enter your full name.');
-        const phone = normPhone(p_phone); if (!phone) fail('Please enter a valid phone number.');
+        let phone = normPhone(p_phone); if (!phone) phone = phoneByName(name, p_phone, p_email);
         let email = String(p_email || '').trim().toLowerCase() || null; if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail('That email address doesn\'t look right.');
         const today = T.today();
         if (!p_need_by) fail('Pick the day you need your cut by.');

@@ -1587,6 +1587,8 @@ declare
   v_phone    text := public.norm_phone(p_phone);
   v_email    text := nullif(lower(btrim(coalesce(p_email, ''))), '');
   v_name     text := btrim(coalesce(p_name, ''));
+  v_key      text;
+  v_n        int;
   v_client   public.clients%rowtype;
   v_addons   uuid[];
   v_add_names text[];
@@ -1601,8 +1603,17 @@ begin
   select * into s from public.settings where id = 1;
   if not s.booking_open then raise exception 'Online booking is paused right now. Please DM @lopezcuts.dmv on Instagram to book.'; end if;
   if length(v_name) < 2 or length(v_name) > 80 then raise exception 'Please enter your full name.'; end if;
-  if v_phone is null then raise exception 'Please enter a valid phone number.'; end if;
-  -- No email typed is allowed only for a returning client (matched below by number + first name).
+  if v_phone is null then
+    -- Returning client with just a first and last name: recognized when exactly one client on the list has that name.
+    -- Anything else (no match, two clients with the same name, only one word) asks for the full details instead.
+    v_key := lower(btrim(regexp_replace(regexp_replace(v_name, '[^[:alpha:][:space:]]', '', 'g'), '[[:space:]]+', ' ', 'g')));
+    if nullif(btrim(coalesce(p_phone, '')), '') is not null or v_email is not null then raise exception 'Please enter a valid phone number.'; end if;
+    if position(' ' in v_key) = 0 then raise exception 'Please enter your email so we can send your confirmation.'; end if;
+    select count(*), min(c.phone) into v_n, v_phone from public.clients c
+     where lower(btrim(regexp_replace(regexp_replace(c.full_name, '[^[:alpha:][:space:]]', '', 'g'), '[[:space:]]+', ' ', 'g'))) = v_key;
+    if v_n <> 1 or v_phone is null then raise exception 'Please enter your email so we can send your confirmation.'; end if;
+  end if;
+  -- No email typed is allowed only for a returning client (matched by name above, or below by number + first name).
   if v_email is not null and (v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or length(v_email) > 200) then raise exception 'That email address doesn''t look right.'; end if;
   if length(coalesce(p_note, '')) > 500 then raise exception 'Please keep your note under 500 characters.'; end if;
 
@@ -2155,6 +2166,8 @@ declare
   v_phone    text := public.norm_phone(p_phone);
   v_email    text := nullif(lower(btrim(coalesce(p_email, ''))), '');
   v_name     text := btrim(coalesce(p_name, ''));
+  v_key      text;
+  v_n        int;
   v_note     text := btrim(coalesce(p_note, ''));
   v_client   public.clients%rowtype;
   v_addons   uuid[];
@@ -2170,8 +2183,17 @@ begin
   v_today := (now() at time zone s.timezone)::date;
   if not s.booking_open then raise exception 'Online booking is paused right now. Please DM @lopezcuts.dmv on Instagram to book.'; end if;
   if length(v_name) < 2 or length(v_name) > 80 then raise exception 'Please enter your full name.'; end if;
-  if v_phone is null then raise exception 'Please enter a valid phone number.'; end if;
-  -- No email typed is allowed only for a returning client (matched below by number + first name).
+  if v_phone is null then
+    -- Returning client with just a first and last name: recognized when exactly one client on the list has that name.
+    -- Anything else (no match, two clients with the same name, only one word) asks for the full details instead.
+    v_key := lower(btrim(regexp_replace(regexp_replace(v_name, '[^[:alpha:][:space:]]', '', 'g'), '[[:space:]]+', ' ', 'g')));
+    if nullif(btrim(coalesce(p_phone, '')), '') is not null or v_email is not null then raise exception 'Please enter a valid phone number.'; end if;
+    if position(' ' in v_key) = 0 then raise exception 'Please enter your email so we can send your confirmation.'; end if;
+    select count(*), min(c.phone) into v_n, v_phone from public.clients c
+     where lower(btrim(regexp_replace(regexp_replace(c.full_name, '[^[:alpha:][:space:]]', '', 'g'), '[[:space:]]+', ' ', 'g'))) = v_key;
+    if v_n <> 1 or v_phone is null then raise exception 'Please enter your email so we can send your confirmation.'; end if;
+  end if;
+  -- No email typed is allowed only for a returning client (matched by name above, or below by number + first name).
   if v_email is not null and (v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or length(v_email) > 200) then raise exception 'That email address doesn''t look right.'; end if;
   if p_need_by is null then raise exception 'Pick the day you need your cut by.'; end if;
   if p_need_by < v_today then raise exception 'That day already passed. Pick the day you need your cut by.'; end if;
