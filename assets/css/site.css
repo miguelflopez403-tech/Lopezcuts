@@ -702,6 +702,9 @@ html.intro-on { overflow: hidden; }
 /* Returning client on the same device */
 .welcome-back { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
 .welcome-back > div { display: grid; gap: 2px; min-width: 0; }
+.quick-lead { margin: 0 0 12px; color: var(--muted); }
+.quick-lead b { color: var(--text); }
+.sheet .quick-switch { display: inline-block; margin: 0 0 12px; padding: 8px 0; font-size: .92rem; text-align: left; color: var(--text); border: 0; text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 4px; opacity: 1; }
 .welcome-back .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Lookup: "link sent" note */
