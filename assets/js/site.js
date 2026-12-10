@@ -409,7 +409,7 @@
   // list and uses the number and email already on file (never sent back to the browser). `quick` marks a device that
   // was remembered that way, so it has no number or email saved.
   const twoNames = () => B.form.name.trim().split(/\s+/).filter(Boolean).length >= 2;
-  const knownClient = () => B.form.name.trim().length >= 2 && (B.form.quick ? twoNames() : !!LC.normPhone(B.form.phone) && validEmail(B.form.email));
+  const knownClient = () => twoNames() && (B.form.quick || (!!LC.normPhone(B.form.phone) && validEmail(B.form.email)));
   B.known = knownClient(); B.editMe = false; B.quickMode = null;
   const quickDefault = () => { const s = svc(); return !!s && !s.first_visit_only && !s.on_request && !s.special_days_only && state.services.some(x => x.first_visit_only && x.active); };
   const firstName = () => { const n = B.form.name.trim().split(' ')[0]; return n.charAt(0).toUpperCase() + n.slice(1); };
@@ -583,7 +583,7 @@
         h('div', { class: 'field' }, h('label', { for: 'bName' }, 'First and last name'), h('input', { id: 'bName', autocomplete: 'name', required: true, value: f.name, oninput: bind('name'), maxlength: '80' })),
         h('button', { class: 'link-btn quick-switch', type: 'button', onclick: () => { B.quickMode = false; B.error = ''; render(); $('#bName')?.focus(); } }, 'First time booking here? Enter your details')]
       : [h('button', { class: 'link-btn quick-switch', type: 'button', onclick: () => { B.quickMode = true; B.error = ''; render(); $('#bName')?.focus(); } }, 'Booked with Miguel before? Just use your name'),
-        h('div', { class: 'field' }, h('label', { for: 'bName' }, 'Full name'), h('input', { id: 'bName', autocomplete: 'name', required: true, value: f.name, oninput: bind('name'), maxlength: '80' })),
+        h('div', { class: 'field' }, h('label', { for: 'bName' }, 'First and last name'), h('input', { id: 'bName', autocomplete: 'name', required: true, value: f.name, oninput: bind('name'), maxlength: '80' })),
         h('div', { class: 'field-row' },
           h('div', { class: 'field' }, h('label', { for: 'bPhone' }, 'Mobile number'), h('input', { id: 'bPhone', type: 'tel', inputmode: 'tel', autocomplete: 'tel', required: true, placeholder: '(801) 555-1234', value: f.phone, oninput: bind('phone') }), h('span', { class: 'hint' }, 'For your confirmation text. Never shared.')),
           h('div', { class: 'field' }, h('label', { for: 'bEmail' }, 'Email'), h('input', { id: 'bEmail', type: 'email', inputmode: 'email', autocomplete: 'email', required: true, placeholder: 'you@example.com', value: f.email, oninput: bind('email'), maxlength: '200' }), h('span', { class: 'hint' }, 'For your confirmation and reminder. Never shared.')))];
@@ -636,7 +636,7 @@
     if (B.step === 2) {
       const f = B.form;
       const quick = noEmail();
-      if (quick ? !twoNames() : f.name.trim().length < 2) { B.error = quick ? 'Please enter your first and last name.' : 'Please enter your full name.'; if (!quick) B.editMe = true; render(); $('#bName')?.focus(); return; }
+      if (!twoNames()) { B.error = 'Please enter your first and last name.'; if (!quick) B.editMe = true; render(); $('#bName')?.focus(); return; }
       if (!quick && !LC.normPhone(f.phone)) { B.error = 'Please enter a valid mobile number.'; B.editMe = true; render(); $('#bPhone')?.focus(); return; }
       if (!quick && !validEmail(f.email)) { B.error = f.email.trim() ? 'That email address doesn\'t look right.' : 'Please enter your email so we can send your confirmation.'; B.editMe = true; render(); $('#bEmail')?.focus(); return; }
       if (isRush()) return sendRush();
