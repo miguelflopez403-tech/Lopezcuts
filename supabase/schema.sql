@@ -1602,8 +1602,8 @@ begin
   if not s.booking_open then raise exception 'Online booking is paused right now. Please DM @lopezcuts.dmv on Instagram to book.'; end if;
   if length(v_name) < 2 or length(v_name) > 80 then raise exception 'Please enter your full name.'; end if;
   if v_phone is null then raise exception 'Please enter a valid phone number.'; end if;
-  if v_email is null then raise exception 'Please enter your email so we can send your confirmation.'; end if;
-  if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or length(v_email) > 200 then raise exception 'That email address doesn''t look right.'; end if;
+  -- No email typed is allowed only for a returning client (matched below by number + first name).
+  if v_email is not null and (v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or length(v_email) > 200) then raise exception 'That email address doesn''t look right.'; end if;
   if length(coalesce(p_note, '')) > 500 then raise exception 'Please keep your note under 500 characters.'; end if;
 
   select * into svc from public.services where id = p_service_id and active and bookable and not is_addon;
@@ -1624,11 +1624,23 @@ begin
 
   select * into v_client from public.clients where phone = v_phone for update;
   if not found then
+    if v_email is null then raise exception 'Please enter your email so we can send your confirmation.'; end if;
     insert into public.clients (full_name, phone, email, source, created_by)
     values (v_name, v_phone, v_email, 'online', null) returning * into v_client;
   else
     if v_client.blocked then raise exception 'Online booking isn''t available for this number. Please DM @lopezcuts.dmv on Instagram to book.'; end if;
-    if v_email is not null and v_client.email is null then
+    if v_email is null then
+      -- Returning client on a new phone or browser: number + first name is enough. The email on file is used
+      -- for the confirmation and is never sent back to the browser.
+      if coalesce(v_client.email, '') ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'
+         and lower(regexp_replace(split_part(btrim(v_client.full_name), ' ', 1), '[^[:alpha:]]', '', 'g'))
+           = lower(regexp_replace(split_part(v_name, ' ', 1), '[^[:alpha:]]', '', 'g'))
+         and length(regexp_replace(split_part(v_name, ' ', 1), '[^[:alpha:]]', '', 'g')) >= 1 then
+        v_email := lower(btrim(v_client.email));
+      else
+        raise exception 'Please enter your email so we can send your confirmation.';
+      end if;
+    elsif v_client.email is null then
       update public.clients set email = v_email where id = v_client.id;
     end if;
   end if;
@@ -2159,8 +2171,8 @@ begin
   if not s.booking_open then raise exception 'Online booking is paused right now. Please DM @lopezcuts.dmv on Instagram to book.'; end if;
   if length(v_name) < 2 or length(v_name) > 80 then raise exception 'Please enter your full name.'; end if;
   if v_phone is null then raise exception 'Please enter a valid phone number.'; end if;
-  if v_email is null then raise exception 'Please enter your email so we can send your confirmation.'; end if;
-  if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or length(v_email) > 200 then raise exception 'That email address doesn''t look right.'; end if;
+  -- No email typed is allowed only for a returning client (matched below by number + first name).
+  if v_email is not null and (v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or length(v_email) > 200) then raise exception 'That email address doesn''t look right.'; end if;
   if p_need_by is null then raise exception 'Pick the day you need your cut by.'; end if;
   if p_need_by < v_today then raise exception 'That day already passed. Pick the day you need your cut by.'; end if;
   if p_need_by > v_today + s.booking_window_days then raise exception 'Pick a day in the next % days, or book a regular time instead.', s.booking_window_days; end if;
@@ -2179,11 +2191,25 @@ begin
 
   select * into v_client from public.clients where phone = v_phone for update;
   if not found then
+    if v_email is null then raise exception 'Please enter your email so we can send your confirmation.'; end if;
     insert into public.clients (full_name, phone, email, source, created_by)
     values (v_name, v_phone, v_email, 'online', null) returning * into v_client;
   else
     if v_client.blocked then raise exception 'Online booking isn''t available for this number. Please DM @lopezcuts.dmv on Instagram to book.'; end if;
-    if v_client.email is null then update public.clients set email = v_email where id = v_client.id; end if;
+    if v_email is null then
+      -- Returning client on a new phone or browser: number + first name is enough. The email on file is used
+      -- for the confirmation and is never sent back to the browser.
+      if coalesce(v_client.email, '') ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'
+         and lower(regexp_replace(split_part(btrim(v_client.full_name), ' ', 1), '[^[:alpha:]]', '', 'g'))
+           = lower(regexp_replace(split_part(v_name, ' ', 1), '[^[:alpha:]]', '', 'g'))
+         and length(regexp_replace(split_part(v_name, ' ', 1), '[^[:alpha:]]', '', 'g')) >= 1 then
+        v_email := lower(btrim(v_client.email));
+      else
+        raise exception 'Please enter your email so we can send your confirmation.';
+      end if;
+    elsif v_client.email is null then
+      update public.clients set email = v_email where id = v_client.id;
+    end if;
   end if;
 
   if exists (select 1 from public.rush_requests where client_id = v_client.id and status = 'open') then
