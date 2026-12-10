@@ -62,6 +62,8 @@
   .pr-card .pr-pic { width: 112px; height: 132px; }
   .pr-card h3 { font-size: 1.7rem; }
   .pr-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .pr-card > div:last-child { min-width: 0; }
+  @media (max-width: 360px) { .pr-card { flex-direction: column; } } /* very small phones: picture on top so buttons fit */
   .pr-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; counter-reset: s; }
   .pr-steps li { padding: 20px; border-radius: 18px; background: var(--ink-2); border: 1px solid var(--line-ink); }
   .pr-steps b { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--gold); color: #17130a; font: 400 1.4rem/1 var(--display); margin-bottom: 12px; }

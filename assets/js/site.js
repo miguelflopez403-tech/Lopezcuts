@@ -313,6 +313,7 @@
     if (state.full) parts.push(h('span', {}, h('b', {}, 'No open times right now.'), ' Text Miguel or ', h('a', { href: IG, target: '_blank', rel: 'noopener' }, 'DM @lopezcuts.dmv'), ' to get on the list.'));
     n.hidden = !parts.length; n.replaceChildren(...parts);
   }
+  showNotice(); // the news line does not depend on the calendar, so show it right away (no page jump when it appears)
   // When nothing is open, every booking button says Fully booked and can't be tapped.
   function setFull(on) {
     state.full = on; document.body.classList.toggle('is-full', on);
@@ -662,7 +663,7 @@
     return h('div', { class: 'done' },
       h('div', { class: 'done-check' }, icon('check')),
       h('h3', {}, `See you soon, ${B.form.name.split(' ')[0]}!`),
-      h('p', { class: 'muted' }, `Miguel will text you the morning of your appointment with the address. ${r.new_client ? 'First visit, so you get the first-cut price.' : 'Welcome back.'}`),
+      h('p', { class: 'muted' }, `Miguel will text you the morning of your appointment with the address. ${r.new_client ? (svc()?.first_visit_only ? 'First visit, so you get the first-cut price.' : '') : 'Welcome back.'}`),
       h('div', { class: 'big-ticket' },
         h('span', { class: 'price' }, money(r.price)),
         h('span', { class: 'when' }, `${T.date(r.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}`),
