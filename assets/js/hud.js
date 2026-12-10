@@ -95,7 +95,7 @@
     items.filter(it => it.z < 0).forEach(it => glowText(it.w, it.x, it.y, .08 + .2 * (1 + it.z), fs, false));
 
     // ---------- tube: back wall, stripes, glass ----------
-    const N = 96, bands = 3, bandW = 46, turns = 2.4;
+    const N = fine ? 96 : 64, bands = 3, bandW = 46, turns = 2.4;
     // inner back wall
     ctx.fillStyle = C(.04); ctx.fillRect(cx - r, tubeTop, r * 2, tubeH);
     // stripes as shaded quads, back faces first then front faces
@@ -178,8 +178,10 @@
 
   }
 
+  // Phones draw the pole at 30 frames a second (it turns slowly, so it looks the same) to keep scrolling and taps smooth.
+  const MIN_FRAME = fine ? 0 : 30;
   let visible = true, last = 0, raf = 0;
-  const loop = now => { raf = 0; const dt = Math.min(.05, (now - (last || now)) / 1000); last = now; draw(dt); if (visible && !document.hidden && !reduce) raf = requestAnimationFrame(loop); else last = 0; };
+  const loop = now => { raf = 0; if (last && now - last < MIN_FRAME) { raf = requestAnimationFrame(loop); return; } const dt = Math.min(.05, (now - (last || now)) / 1000); last = now; draw(dt); if (visible && !document.hidden && !reduce) raf = requestAnimationFrame(loop); else last = 0; };
   const kick = () => { if (!raf && visible && !document.hidden && !reduce) raf = requestAnimationFrame(loop); };
   root.addEventListener('click', () => { if (live.state === 'open') document.getElementById('nextBtn')?.click(); });
   size(); if (window.LC_NEXT) onNext(window.LC_NEXT); addEventListener('resize', size); document.fonts?.ready.then(size);

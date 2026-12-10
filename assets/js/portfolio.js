@@ -32,6 +32,8 @@
     shown = 0; grid.replaceChildren(); page();
     count.textContent = view.length ? `${view.length} photo${view.length === 1 ? '' : 's'}${filter === 'All' ? '' : ' · ' + filter}, newest first` : '';
   }
+  // Grid tiles use a small copy of each repo photo (assets/img/portfolio/thumb/); the full photo opens on tap.
+  const thumb = u => /^\/assets\/img\/portfolio\/[^/]+\.jpg$/.test(u || '') ? u.replace('/portfolio/', '/portfolio/thumb/') : u;
   function page() {
     const now = Date.now();
     const slice = view.slice(shown, shown + PAGE);
@@ -39,7 +41,7 @@
       const i = shown + k, d = p.created_at ? new Date(p.created_at) : null;
       const fresh = d && p._real && now - d.getTime() < NEW_DAYS * 864e5;
       return h('li', {}, h('button', { class: 'pf-tile', type: 'button', 'aria-label': `${catOf(p)}, open photo`, onclick: () => open(i) },
-        h('img', { src: p.image_url, alt: `${catOf(p)} by Miguel Lopez, Lopez Cuts barber in Salt Lake City`, loading: i < 8 ? 'eager' : 'lazy', decoding: 'async', width: '480', height: '600' }),
+        h('img', { src: thumb(p.image_url), alt: `${catOf(p)} by Miguel Lopez, Lopez Cuts barber in Salt Lake City`, loading: i < 8 ? 'eager' : 'lazy', decoding: 'async', width: '480', height: '600', onerror: e => { const im = e.target; if (im.src.includes('/portfolio/thumb/')) im.src = p.image_url; } }),
         fresh ? h('span', { class: 'pf-new' }, 'New') : null,
         h('span', { class: 'pf-cap' }, h('b', {}, catOf(p)), d && p._real ? h('small', {}, fmtDate(d)) : null)));
     }));
