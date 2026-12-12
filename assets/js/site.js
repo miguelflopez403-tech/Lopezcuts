@@ -519,7 +519,7 @@
     const out = [];
     if (B.error) out.push(h('div', { class: 'err', role: 'alert' }, B.error));
     out.push(h('p', { class: 'opt-label' }, 'Day'));
-    out.push(B.days.length ? h('div', { class: 'days', role: 'group', 'aria-label': 'Choose a day' }, B.days.map(d => h('button', { class: 'day', type: 'button', disabled: !d.openings, 'aria-pressed': String(B.day === d.day), 'aria-label': `${T.dayLabel(d.day, { weekday: 'long', month: 'long', day: 'numeric' })}, ${d.openings ? d.openings + ' open' : 'no openings'}`, onclick: () => { B.day = d.day; B.slot = null; loadSlots(); } },
+    out.push(B.days.length ? h('div', { class: 'days', role: 'group', 'aria-label': 'Choose a day' }, B.days.map(d => h('button', { class: 'day' + (T.special[d.day] ? ' away' : ''), type: 'button', disabled: !d.openings, 'aria-pressed': String(B.day === d.day), 'aria-label': `${T.dayLabel(d.day, { weekday: 'long', month: 'long', day: 'numeric' })}, ${d.openings ? d.openings + ' open' : 'no openings'}`, onclick: () => { B.day = d.day; B.slot = null; loadSlots(); } },
       h('span', { class: 'dw' }, d.day === T.today() ? 'Today' : T.dayLabel(d.day, { weekday: 'short' })), h('span', { class: 'dn' }, T.dayLabel(d.day, { day: 'numeric' })), h('span', { class: 'do' }, d.openings ? `${d.openings} open` : 'No times'))))
       : h('div', { class: 'days' }, Array.from({ length: 6 }, () => h('div', { class: 'skeleton', style: 'width:70px;height:84px;flex:none' }))));
     if (!B.days.length) return out;
@@ -761,7 +761,7 @@
     const msg = h('div', { role: 'status' });
     const act = async (fn, okMsg) => { try { await fn(); toast(okMsg); openManage(token); } catch (e) { msg.replaceChildren(h('div', { class: 'err' }, e.message)); } };
     if (bk.can_confirm) view.push(h('button', { class: 'btn gold block', type: 'button', onclick: () => act(() => LC.rpc('confirm_booking', { p_token: token }), 'Confirmed. See you then!') }, icon('check'), 'Confirm I\'ll be there'));
-    if (bk.can_reschedule && bk.staff_id) view.push(h('button', { class: 'btn ghost-dark block', type: 'button', onclick: () => openReschedule(token, bk) }, icon('cal'), 'Change day or time'));
+    if (bk.can_reschedule && bk.staff_id) view.push(h('button', { class: 'btn ghost-dark block', type: 'button', onclick: () => openReschedule(token, bk) }, icon('cal'), bk.can_change_type ? 'Change day, time or type of cut' : 'Change day or time'));
     if (bk.can_cancel) {
       const reason = h('input', { id: 'cReason', placeholder: 'Reason (optional)', maxlength: '300' });
       const confirmRow = h('div', { class: 'field', hidden: true }, h('label', { for: 'cReason' }, 'Cancel this appointment?'), reason,
@@ -784,50 +784,76 @@
     view.push(msg, bk.cut ? null : h('button', { class: 'btn ghost-dark block', type: 'button', onclick: () => { sheet.close(); openBooking(); } }, icon('cal'), 'Book another cut'));
     body.replaceChildren(h('div', { class: 'step-anim' }, view));
   }
-  // Move a booking to another open time (same cutoff as cancelling).
+  // Change a booking: another open time, another type of cut, or both (same cutoff as cancelling).
+  // The days follow the type that is picked, so a Hometown Haircut only offers the hometown days.
   async function openReschedule(token, bk) {
-    header('Change your time', 'Manage', 100); $('#sheetFoot').hidden = true; backBtn.hidden = true;
-    const R = { days: [], day: null, slots: null, slot: null, busy: false, error: '' };
+    header('Change your appointment', 'Manage', 100); $('#sheetFoot').hidden = true; backBtn.hidden = true;
+    const R = { all: null, days: [], day: null, slots: null, slot: null, busy: false, error: '', sid: bk.service_id || null };
     const dur = +bk.duration_min || 40;
+    const curDay = T.day(bk.starts_at);
+    // other types this client can switch to (not shown until the database knows about type changes)
+    const types = bk.can_change_type && bk.service_id ? state.services.filter(s => !s.is_addon && s.bookable && s.active && !s.on_request && (s.id === bk.service_id || !s.first_visit_only || bk.first_visit)) : [];
+    const canType = types.length > 1 && types.some(s => s.id === bk.service_id);
+    const typeOf = () => types.find(s => s.id === R.sid) || {};
+    const changed = () => canType && R.sid !== bk.service_id;
+    const keepTime = () => changed() && svcOk(curDay, R.sid);   // the type can change without moving
+    const newPrice = () => { const o = types.find(s => s.id === bk.service_id), n = typeOf(); const base = s => +(bk.first_visit && s.new_client_price != null ? s.new_client_price : s.price); return Math.max(0, +bk.price - base(o) + base(n)); };
     const paint = () => {
-      const out = [h('div', { class: 'big-ticket' }, h('span', { class: 'what' }, 'Current time'), h('span', { class: 'when' }, T.date(bk.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })), h('span', { style: 'font:400 1.6rem/1 var(--display)' }, `${T.time(bk.starts_at)} – ${T.time(bk.ends_at)}${zt(bk.starts_at)}`))];
+      const out = [h('div', { class: 'big-ticket' }, h('span', { class: 'what' }, 'Right now'), h('span', { class: 'when' }, T.date(bk.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })), h('span', { style: 'font:400 1.6rem/1 var(--display)' }, `${T.time(bk.starts_at)} – ${T.time(bk.ends_at)}${zt(bk.starts_at)}`), canType ? h('span', { class: 'what' }, bk.service) : null)];
       if (R.error) out.push(h('div', { class: 'err', role: 'alert' }, R.error));
-      out.push(h('p', { class: 'opt-label' }, 'Pick a new day'));
-      if (!R.days.length) out.push(h('div', { class: 'days' }, Array.from({ length: 6 }, () => h('div', { class: 'skeleton', style: 'width:70px;height:84px;flex:none' }))));
+      if (canType) out.push(h('p', { class: 'opt-label' }, 'Type of cut'),
+        h('div', { class: 'svc-list', role: 'radiogroup', 'aria-label': 'Type of cut' }, types.map(s => h('button', { class: 'svc', type: 'button', role: 'radio', 'aria-checked': String(R.sid === s.id), onclick: () => pickType(s.id) },
+          h('span', { class: 'box' }, icon('check')),
+          h('span', { class: 'grow' }, h('span', { class: 'nm' }, s.name), h('span', { class: 'ds' }, s.special_days_only ? (svcDays(s.id).length ? `Only ${listDays(svcDays(s.id))}${T.placeOfDay(svcDays(s.id)[0]) ? ' in ' + T.placeOfDay(svcDays(s.id)[0]) : ''}` : 'No hometown days open right now') : (s.id === bk.service_id ? 'What you have now' : s.description))),
+          h('span', { class: 'pr' }, money(bk.first_visit && s.new_client_price != null ? s.new_client_price : s.price))))));
+      out.push(h('p', { class: 'opt-label' }, changed() ? `Pick a day for your ${typeOf().name}` : 'Pick a new day'));
+      if (!R.all) out.push(h('div', { class: 'days' }, Array.from({ length: 6 }, () => h('div', { class: 'skeleton', style: 'width:70px;height:84px;flex:none' }))));
       else {
-        out.push(h('div', { class: 'days', role: 'group', 'aria-label': 'Choose a day' }, R.days.map(d => h('button', { class: 'day', type: 'button', disabled: !d.openings, 'aria-pressed': String(R.day === d.day), 'aria-label': `${T.dayLabel(d.day, { weekday: 'long', month: 'long', day: 'numeric' })}, ${d.openings ? d.openings + ' open' : 'no openings'}`, onclick: () => pickDay(d.day) },
+        out.push(h('div', { class: 'days', role: 'group', 'aria-label': 'Choose a day' }, R.days.map(d => h('button', { class: 'day' + (T.special[d.day] ? ' away' : ''), type: 'button', disabled: !d.openings, 'aria-pressed': String(R.day === d.day), 'aria-label': `${T.dayLabel(d.day, { weekday: 'long', month: 'long', day: 'numeric' })}, ${d.openings ? d.openings + ' open' : 'no openings'}`, onclick: () => pickDay(d.day) },
           h('span', { class: 'dw' }, d.day === T.today() ? 'Today' : T.dayLabel(d.day, { weekday: 'short' })), h('span', { class: 'dn' }, T.dayLabel(d.day, { day: 'numeric' })), h('span', { class: 'do' }, d.openings ? `${d.openings} open` : 'No times')))));
-        if (!R.day) out.push(h('div', { class: 'empty-slots' }, 'No other openings right now. DM @lopezcuts.dmv on Instagram and Miguel will try to fit you in.'));
+        if (!R.day) out.push(h('div', { class: 'empty-slots' }, changed() ? `No open times for a ${typeOf().name} right now. DM @lopezcuts.dmv on Instagram and Miguel will try to fit you in.` : 'No other openings right now. DM @lopezcuts.dmv on Instagram and Miguel will try to fit you in.'));
         else if (!R.slots) out.push(h('div', { class: 'slots' }, Array.from({ length: 6 }, () => h('div', { class: 'skeleton' }))));
         else if (!R.slots.length) out.push(h('div', { class: 'empty-slots' }, 'That day just filled up. Try another day.'));
         else out.push(h('p', { class: 'opt-label' }, T.dayLabel(R.day, { weekday: 'long', month: 'long', day: 'numeric' })),
+          T.placeOfDay(R.day) || zt(R.day) ? h('p', { class: 'away-note' }, icon('pin'), h('span', {}, h('b', {}, T.placeOfDay(R.day) ? 'In ' + T.placeOfDay(R.day) : 'Away day'), zt(R.day) ? ` · times are ${ZONE_WORDS[T.tzOfDay(R.day)] || zt(R.day).trim()}` : '')) : null,
           h('div', { class: 'slots' }, R.slots.map(s => h('button', { class: 'slot', type: 'button', 'aria-pressed': String(R.slot === s), onclick: () => { R.slot = s; R.error = ''; paint(); } }, T.time(s)))));
       }
-      out.push(h('button', { class: 'btn gold block', type: 'button', disabled: !R.slot || R.busy, onclick: save }, icon('check'), R.busy ? 'Moving…' : (R.slot ? `Move to ${T.dayLabel(R.day, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(R.slot)}${zt(R.slot)}` : 'Pick a new time')),
-        h('button', { class: 'btn ghost-dark block', type: 'button', onclick: () => openManage(token) }, 'Keep my current time'));
+      const when = () => `${T.dayLabel(R.day, { weekday: 'short', month: 'short', day: 'numeric' })} at ${T.time(R.slot)}${zt(R.slot)}`;
+      const label = R.busy ? 'Saving…' : R.slot ? `Move to ${when()}` : keepTime() ? `Switch to ${typeOf().name}, keep my time` : changed() ? 'Pick a day and time' : 'Pick a new time';
+      if (changed()) out.push(h('p', { class: 'muted small change-note' }, `Switching to ${typeOf().name}${newPrice() !== +bk.price ? `. New price ${money(newPrice())}` : ''}.`));
+      out.push(h('button', { class: 'btn gold block', type: 'button', disabled: R.busy || !(R.slot || keepTime()), onclick: save }, icon('check'), label),
+        h('button', { class: 'btn ghost-dark block', type: 'button', onclick: () => openManage(token) }, 'Keep it how it is'));
       body.replaceChildren(h('div', { class: 'step-anim' }, out));
     };
+    // the days offered follow the type: its allowed days only
+    const setDays = async () => {
+      R.days = (R.all || []).filter(d => !R.sid || svcOk(d.day, R.sid));
+      const keep = R.days.find(d => d.day === R.day && d.openings) || R.days.find(d => d.openings);
+      if (keep) await pickDay(keep.day); else { R.day = null; R.slot = null; R.slots = null; paint(); }
+    };
+    const pickType = sid => { if (R.busy || R.sid === sid) return; R.sid = sid; R.error = ''; R.slot = null; if (R.all) setDays(); else paint(); };
     const pickDay = async day => {
       R.day = day; R.slot = null; R.slots = null; paint();
       try { const list = await LC.rpc('get_available_slots', { p_staff_id: bk.staff_id, p_day: day, p_duration: dur }); if (R.day === day) R.slots = (list || []).filter(s => +new Date(s) !== +new Date(bk.starts_at)); }
       catch (e) { R.slots = []; R.error = e.message; }
       paint();
+      $('.day[aria-pressed="true"]', body)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'auto' });
     };
     const save = async () => {
-      if (!R.slot || R.busy) return; R.busy = true; R.error = ''; paint();
+      if (R.busy || !(R.slot || keepTime())) return; R.busy = true; R.error = ''; paint();
       try {
-        const nb = await LC.rpc('reschedule_booking', { p_token: token, p_starts_at: R.slot });
+        const nb = canType ? await LC.rpc('change_booking', { p_token: token, p_service_id: changed() ? R.sid : null, p_starts_at: R.slot || null })
+          : await LC.rpc('reschedule_booking', { p_token: token, p_starts_at: R.slot });
         if (nb && nb.starts_at) rememberBooking({ token, starts_at: nb.starts_at, ends_at: nb.ends_at });
-        toast('Moved. See you then!'); nextOpening(); openManage(token);
+        toast(changed() ? (R.slot ? 'Switched and moved. See you then!' : 'Switched. See you then!') : 'Moved. See you then!'); nextOpening(); openManage(token);
       } catch (e) { R.busy = false; R.error = e.message || 'Something went wrong. Please try again.'; R.slot = null; if (R.day) pickDay(R.day); else paint(); }
     };
     paint();
     try {
       const days = await LC.rpc('get_open_days', { p_staff_id: bk.staff_id, p_from: T.today(), p_days: Math.min((+state.settings?.booking_window_days || 90) + 1, 93), p_duration: dur });
-      R.days = (days || []).filter(d => d.openings || d.day >= T.today()).slice(0, 93);
-      const first = R.days.find(d => d.openings);
-      if (first) await pickDay(first.day); else paint();
-    } catch (e) { R.error = e.message; R.days = [{ day: T.today(), openings: 0 }]; paint(); }
+      R.all = (days || []).filter(d => d.openings || d.day >= T.today()).slice(0, 93);
+      await setDays();
+    } catch (e) { R.error = e.message; R.all = [{ day: T.today(), openings: 0 }]; R.days = R.all; paint(); }
   }
   // This device remembers upcoming bookings so "My booking" in the top bar opens them.
   // Past visits stay for 60 days so the same device can leave a review.

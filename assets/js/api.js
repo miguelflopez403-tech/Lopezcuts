@@ -400,6 +400,8 @@
         service: (db.services.find(x => x.id === a.service_id) || {}).name, staff: (db.staff.find(x => x.id === a.staff_id) || {}).display_name,
         addons: db.services.filter(x => a.addon_ids.includes(x.id)).map(x => x.name),
         staff_id: a.staff_id, duration_min: Math.round((+new Date(a.ends_at) - +new Date(a.starts_at)) / 6e4),
+        service_id: a.service_id, first_visit: !(c.prior_visits > 0) && !db.appointments.some(x => x.client_id === a.client_id && x.status === 'completed'),
+        can_change_type: ['booked', 'confirmed'].includes(a.status) && new Date(a.starts_at) > Date.now() + s.cancel_cutoff_hours * 36e5 && (v => !!v && !v.on_request && !v.is_addon)(db.services.find(x => x.id === a.service_id)),
         can_cancel: ['booked', 'confirmed'].includes(a.status) && new Date(a.starts_at) > Date.now() + s.cancel_cutoff_hours * 36e5,
         can_reschedule: ['booked', 'confirmed'].includes(a.status) && new Date(a.starts_at) > Date.now() + s.cancel_cutoff_hours * 36e5,
         can_confirm: a.status === 'booked' && new Date(a.starts_at) > Date.now(),
@@ -514,6 +516,31 @@
         if (startIso === new Date(a.starts_at).toISOString()) fail('Please pick a different time.');
         if (!slots(a.staff_id, T.day(startIso), dur, false).includes(startIso)) fail('Sorry, that time was just taken. Please pick another one.');
         Object.assign(a, { moved_at: new Date().toISOString(), moved_from: a.starts_at, moved_by: 'client' }); a.starts_at = startIso; a.ends_at = new Date(+new Date(startIso) + dur * 6e4).toISOString(); a.reminder_sent_at = null; commit('appointments'); return bookingView(a);
+      },
+      // same rules as the change_booking database function
+      change_booking({ p_token, p_service_id, p_starts_at }) {
+        const a = db.appointments.find(x => x.manage_token === p_token); const s = S();
+        if (!a) fail('We couldn\'t find that booking.'); if (!['booked', 'confirmed'].includes(a.status)) fail('This booking can\'t be changed anymore.');
+        if (new Date(a.starts_at) <= Date.now() + s.cancel_cutoff_hours * 36e5) fail('It\'s too close to your appointment to change it online. Please reply to Miguel\'s text or DM @lopezcuts.dmv on Instagram.');
+        const startIso = new Date(p_starts_at || a.starts_at).toISOString(); const oldIso = new Date(a.starts_at).toISOString();
+        const oldDur = Math.round((+new Date(a.ends_at) - +new Date(a.starts_at)) / 6e4); let dur = oldDur, price = +a.price, sid = a.service_id;
+        const c = db.clients.find(x => x.id === a.client_id) || {};
+        if (p_service_id && p_service_id !== a.service_id) {
+          const old = db.services.find(x => x.id === a.service_id); if (!old || old.on_request || old.is_addon) fail('This booking\'s type can\'t be changed online. Please DM @lopezcuts.dmv on Instagram.');
+          const svc = db.services.find(x => x.id === p_service_id && x.active && x.bookable && !x.is_addon && !x.on_request); if (!svc) fail('Please choose a service.');
+          const isNew = !(c.prior_visits > 0) && !db.appointments.some(x => x.client_id === a.client_id && x.status === 'completed');
+          if (svc.first_visit_only && !isNew) fail('Welcome back! That option is for first visits. Please pick the returning client haircut.');
+          const base = (v, n) => +(n && v.new_client_price != null ? v.new_client_price : v.price);
+          price = Math.max(0, price - base(old, a.new_client) + base(svc, isNew)); dur = svc.duration_min + addonInfo(a.addon_ids).dur; sid = svc.id;
+        } else if (startIso === oldIso) fail('Please pick a different time.');
+        const day = T.day(startIso, s.timezone); const sp = (db.special_hours || []).filter(x => x.staff_id === a.staff_id && x.day === day); const sv = db.services.find(x => x.id === sid) || {};
+        const listed = sp.some(x => (x.service_ids || []).includes(sid)); const open = sp.some(x => !x.service_ids || !x.service_ids.length);
+        if (sv.special_days_only ? !listed : sp.length && !(listed || open)) fail(sv.special_days_only ? 'That service can only be booked on the days Miguel is back home. Pick one of those days.' : 'That day is kept for another type of cut. Pick another day for this service.');
+        if ((startIso !== oldIso || dur !== oldDur) && !slots(a.staff_id, day, dur, false).includes(startIso)) fail('Sorry, that time was just taken. Please pick another one.');
+        const nowIso = new Date().toISOString();
+        if (startIso !== oldIso) Object.assign(a, { moved_at: nowIso, moved_from: a.starts_at, moved_by: 'client', reminder_sent_at: null });
+        if (sid !== a.service_id) Object.assign(a, { type_changed_at: nowIso, type_from: (db.services.find(x => x.id === a.service_id) || {}).name || null, type_by: 'client' });
+        Object.assign(a, { service_id: sid, price, starts_at: startIso, ends_at: new Date(+new Date(startIso) + dur * 6e4).toISOString() }); commit('appointments'); return bookingView(a);
       },
       submit_review({ p_token, p_rating, p_body, p_display_name }) {
         const a = db.appointments.find(x => x.manage_token === p_token);
@@ -639,6 +666,7 @@
         Object.assign(r, patch);
         // same as the appointments_track_moves trigger: a time change is stamped on the booking
         if (table === 'appointments' && r.starts_at !== before.starts_at && ['booked', 'confirmed'].includes(before.status) && ['booked', 'confirmed'].includes(r.status)) Object.assign(r, { moved_at: new Date().toISOString(), moved_from: before.starts_at, moved_by: 'shop' });
+        if (table === 'appointments' && r.service_id !== before.service_id && ['booked', 'confirmed'].includes(before.status) && ['booked', 'confirmed'].includes(r.status)) Object.assign(r, { type_changed_at: new Date().toISOString(), type_from: (db.services.find(x => x.id === before.service_id) || {}).name || null, type_by: 'shop' });
         audit(table, 'update', r);
         if (table === 'appointments' && +new Date(r.starts_at) > Date.now()) {
           const live = x => ['booked', 'confirmed'].includes(x);
