@@ -596,11 +596,18 @@
       changes.push([a.cancelled_at, ['bad', msg, 'Got it', () => markSeen('cx' + a.id)]]);
     });
     const live = a => ['booked', 'confirmed'].includes(a.status) && upcoming(a);
-    D.appointments.filter(a => a.moved_at && +new Date(a.moved_at) > week && live(a)).forEach(a => {
-      listed.add(a.id); const k = 'mv' + a.id + a.moved_at; if (hide.has(k)) return;
-      const was = a.moved_from ? ` It was ${whenLabel(a.moved_from)}.` : '';
-      const msg = a.moved_by === 'client' ? `${who(a)} moved to ${whenLabel(a.starts_at)}.${was}` : `You moved ${who(a)} to ${whenLabel(a.starts_at)}.${was}`;
-      changes.push([a.moved_at, [a.moved_by === 'client' ? 'warn' : 'info', msg, 'Got it', () => markSeen(k)]]);
+    // a time change, a type change (Returning to Hometown, say), or both in one line
+    const recent = t => !!t && +new Date(t) > week;
+    D.appointments.filter(a => (recent(a.moved_at) || recent(a.type_changed_at)) && live(a)).forEach(a => {
+      const mv = recent(a.moved_at), ty = recent(a.type_changed_at); const at = mv && ty ? (a.moved_at > a.type_changed_at ? a.moved_at : a.type_changed_at) : (mv ? a.moved_at : a.type_changed_at);
+      listed.add(a.id); const k = 'mv' + a.id + at; if (hide.has(k)) return;
+      const client = (mv && a.moved_by === 'client') || (ty && a.type_by === 'client');
+      const was = mv && a.moved_from ? ` It was ${whenLabel(a.moved_from)}.` : '';
+      const from = a.type_from ? ` from ${a.type_from}` : '';
+      const msg = ty && mv ? `${client ? who(a) + ' switched' : 'You switched ' + who(a)}${from} to ${svcName(a)} and moved to ${whenLabel(a.starts_at)}.${was}`
+        : ty ? `${client ? who(a) + ' switched' : 'You switched ' + who(a)}${from} to ${svcName(a)}. Still ${whenLabel(a.starts_at)}.`
+        : client ? `${who(a)} moved to ${whenLabel(a.starts_at)}.${was}` : `You moved ${who(a)} to ${whenLabel(a.starts_at)}.${was}`;
+      changes.push([at, [client ? 'warn' : 'info', msg, 'Got it', () => markSeen(k)]]);
     });
     // moves made before bookings kept their own move record only exist as "you moved it" texts
     const byId = new Map(D.appointments.map(a => [a.id, a]));
