@@ -711,7 +711,7 @@
     let photo = a.cut_photo_url || null;
     const notes = h('textarea', { id: 'cutNotes' + (opts.id || ''), maxlength: '500', placeholder: 'e.g. #1 on the sides, low taper, 2 inches off the top, matte clay' }, a.cut_notes || '');
     const img = h('img', { class: 'cut-thumb', alt: 'Photo of this cut', hidden: !photo, src: photo || '' });
-    const file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true, onchange: async e => {
+    const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => {
       const f = e.target.files && e.target.files[0]; if (!f) return;
       try { toast('Uploading photo…'); photo = await LC.upload(f); img.src = photo; img.hidden = false; rm.hidden = false; toast('Photo added'); } catch (err) { toast(err.message || 'Upload failed'); }
       e.target.value = '';
