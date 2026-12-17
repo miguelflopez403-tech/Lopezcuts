@@ -4,6 +4,9 @@
 // real next opening from the booking calendar (site.js sends 'lc:next'): an open slot today or
 // tomorrow spins it at full speed; booked up slows it to a crawl.
 // Tapping the pole grabs that opening.
+// It also reacts: it spins up while the page scrolls and leans toward the mouse or a finger.
+// A band of light crosses the glass and metal every few seconds, and on load the pole lights up
+// from the top down before the words fade in one at a time.
 (() => {
   const root = document.getElementById('hudGlobe'); if (!root) return;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -36,16 +39,32 @@
   const STRIPE_SPEED = 22;  // degrees per second the stripes turn
   const ORBIT_SPEED = 7;    // degrees per second the words drift
   const SCAN_PERIOD = 8;    // seconds per scan line pass
+  const SWEEP_PERIOD = 6.5; // seconds between light sweeps across the glass
+  const SWEEP_TIME = 1.8;   // seconds one sweep takes to cross
 
   let W = 0, H = 0, dpr = Math.min(fine ? 2 : 1.5, devicePixelRatio || 1);
   const size = () => { const c = cv.getBoundingClientRect(); W = c.width; H = c.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); draw(0); };
 
   const GLINTS = Array.from({ length: 16 }, () => ({ y: Math.random(), a: Math.random() * TAU, s: .05 + Math.random() * .07 }));
   let t = 0, spd = 0, stripe = 0, orbit = 0, tilt = .2, gTilt = .2, lean = 0, gLean = 0;
-  if (fine) {
-    hero.addEventListener('pointermove', e => { const r = hero.getBoundingClientRect(); gTilt = .2 + ((e.clientY - r.top) / r.height - .5) * .08; gLean = ((e.clientX - r.left) / r.width - .5) * 6; });
-    hero.addEventListener('pointerleave', () => { gTilt = .2; gLean = 0; });
+  // Lean toward the mouse or a finger. lean runs from -1 (far left) to 1 (far right).
+  const MAX_LEAN = 5 * RAD;
+  const aim = (x, y) => { const r = hero.getBoundingClientRect(), c = root.getBoundingClientRect();
+    gTilt = .2 + ((y - r.top) / r.height - .5) * .1; gLean = Math.max(-1, Math.min(1, (x - (c.left + c.width / 2)) / (r.width * .45))); kick(); };
+  const rest = () => { gTilt = .2; gLean = 0; };
+  if (fine) { hero.addEventListener('pointermove', e => aim(e.clientX, e.clientY)); hero.addEventListener('pointerleave', rest); }
+  else {
+    const touch = e => { const p = e.touches[0]; if (p) aim(p.clientX, p.clientY); };
+    hero.addEventListener('touchstart', touch, { passive: true }); hero.addEventListener('touchmove', touch, { passive: true });
+    hero.addEventListener('touchend', rest, { passive: true }); hero.addEventListener('touchcancel', rest, { passive: true });
   }
+  // Scrolling spins the pole up; it settles back when the page stops.
+  let boost = 0, gBoost = 0, lastSY = scrollY, lastST = 0;
+  addEventListener('scroll', () => { const now = performance.now(), v = Math.abs(scrollY - lastSY) / Math.max(16, now - lastST); lastSY = scrollY; lastST = now; gBoost = Math.min(5, Math.max(gBoost, v * 2.4)); }, { passive: true });
+  // Entrance: -1 until the pole is first on screen (and the opening animation is gone), then seconds since.
+  const LIGHT_UP = 1.8, WORD_GAP = .4, WORD_FADE = .7;
+  let intro = reduce ? 99 : -1;
+  const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
 
   // Geometry helpers. A point on a vertical circle of radius r at height y and angle a:
   // x = cx + r sin(a); y shifts by e*r*cos(a) because we look at the pole slightly from above.
@@ -58,10 +77,16 @@
   };
 
   function draw(dt) {
-    if (!reduce) { spd += (1 - spd) * ease(dt, .9); t += dt; power += (gPower - power) * ease(dt, .6); stripe += dt * STRIPE_SPEED * spd * power; orbit += dt * ORBIT_SPEED * spd; }
-    const k = ease(dt, 1.6); tilt += (gTilt - tilt) * k; lean += (gLean - lean) * k;
+    if (!reduce) {
+      if (intro < 0) { if (dt && visible && !document.documentElement.classList.contains('intro-on')) intro = 0; } else intro += dt;
+      gBoost *= Math.exp(-dt * 1.6); boost += (gBoost - boost) * ease(dt, 5);
+      spd += (1 - spd) * ease(dt, .9); t += dt; power += (gPower - power) * ease(dt, .6); stripe += dt * STRIPE_SPEED * spd * (power + boost); orbit += dt * ORBIT_SPEED * spd * (1 + boost * .5);
+    }
+    const k = ease(dt, 2.2); tilt += (gTilt - tilt) * k; lean += (gLean - lean) * k;
     ctx.clearRect(0, 0, W, H);
-    const S = Math.min(W, H), cx = W / 2 + lean, e = tilt;
+    const S = Math.min(W, H), cx = W / 2 + lean * 4, e = tilt, ang = lean * MAX_LEAN;
+    const lightP = clamp01(intro / LIGHT_UP), lit = lightP * lightP * (3 - 2 * lightP); // 0 dark, 1 fully lit
+    const wordA = i => clamp01((intro - LIGHT_UP - .1 - i * WORD_GAP) / WORD_FADE);
     const r = S * .085;                       // tube radius
     const tubeTop = H * .5 - S * .25, tubeBot = H * .5 + S * .25, tubeH = tubeBot - tubeTop;
     const breathe = .9 + .1 * Math.sin(t * .5);
@@ -69,22 +94,24 @@
     // soft halo behind the pole
     const halo = ctx.createRadialGradient(cx, H / 2, r * .5, cx, H / 2, S * .42);
     halo.addColorStop(0, C(.10 * breathe)); halo.addColorStop(1, C(0));
-    ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = lit; ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
 
     const fy = tubeBot + S * .17; // where the light under the pole fades out
     const ch = S * .028, cr = r * 1.22, domeH = S * .075, neckY = tubeTop - ch - domeH, ballR = r * .42, ballY = neckY - S * .018 - ballR;
     const skY = tubeBot + ch, skH = S * .06, footY = skY + skH + r * .44;
+    // the pole leans from its foot; the floor, the words and the reflection stay level
+    const leanOn = () => { ctx.save(); ctx.translate(cx, footY); ctx.rotate(ang); ctx.translate(-cx, -footY); };
 
     // slow light rays from the finial, brighter when the chair is open
-    ctx.save(); ctx.translate(cx, ballY); ctx.rotate(t * .12);
-    const rays = ctx.createRadialGradient(0, 0, ballR, 0, 0, S * .25); rays.addColorStop(0, C(.11 * power)); rays.addColorStop(1, C(0));
+    leanOn(); ctx.save(); ctx.translate(cx, ballY); ctx.rotate(t * .12);
+    const rays = ctx.createRadialGradient(0, 0, ballR, 0, 0, S * .25); rays.addColorStop(0, C(.11 * power * lit)); rays.addColorStop(1, C(0));
     ctx.fillStyle = rays; ctx.beginPath();
     for (let i = 0; i < 7; i++) { const a = i * TAU / 7, w = .07 + .03 * Math.sin(t * .7 + i * 1.7); ctx.moveTo(0, 0); ctx.arc(0, 0, S * .25, a - w, a + w); ctx.closePath(); }
-    ctx.fill(); ctx.restore();
+    ctx.fill(); ctx.restore(); ctx.restore();
 
     // soft pool of light on the floor (no ring)
     const pool = ctx.createRadialGradient(cx, footY + S * .012, 0, cx, footY + S * .012, r * 3.4);
-    pool.addColorStop(0, C(.2 * breathe)); pool.addColorStop(1, C(0));
+    pool.addColorStop(0, C(.2 * breathe * lit)); pool.addColorStop(1, C(0));
     ctx.save(); ctx.translate(0, footY + S * .012); ctx.scale(1, .22); ctx.translate(0, -(footY + S * .012)); ctx.fillStyle = pool; ctx.fillRect(cx - r * 3.4, footY + S * .012 - r * 3.4, r * 6.8, r * 6.8); ctx.restore();
 
 
@@ -92,7 +119,9 @@
     const orbitY = H * .5, orbitR = r * 3.4, items = WORDS.map((w, i) => { const a = (orbit + i * 360 / WORDS.length) * RAD; return { w, x: cx + Math.sin(a) * orbitR, y: orbitY + Math.cos(a) * orbitR * e * 1.6 + (i % 2 ? -1 : 1) * S * .12, z: Math.cos(a) }; });
     const best = items.reduce((b, it) => (it.z > b.z ? it : b), items[0] || { z: -9 });
     const fs = Math.max(11, S * .03);
-    items.filter(it => it.z < 0).forEach(it => glowText(it.w, it.x, it.y, .08 + .2 * (1 + it.z), fs, false));
+    items.forEach((it, i) => { it.f = wordA(i); });
+    items.filter(it => it.z < 0 && it.f > 0).forEach(it => glowText(it.w, it.x, it.y, (.08 + .2 * (1 + it.z)) * it.f, fs, false));
+    leanOn();
 
     // ---------- tube: back wall, stripes, glass ----------
     const N = fine ? 96 : 64, bands = 3, bandW = 46, turns = 2.4;
@@ -125,12 +154,18 @@
     ctx.lineWidth = 1.2; ctx.strokeStyle = C(.55);
     ctx.beginPath(); ctx.moveTo(cx - r, tubeTop); ctx.lineTo(cx - r, tubeBot); ctx.moveTo(cx + r, tubeTop); ctx.lineTo(cx + r, tubeBot); ctx.stroke();
     ctx.lineWidth = .8; ctx.strokeStyle = C(.12); for (let i = 1; i < 6; i++) { ring(cx, tubeTop + tubeH * i / 6, r, e, true); ctx.stroke(); }
+    // the glass curves away at the sides, so the stripes darken toward the edges
+    const shade = ctx.createLinearGradient(cx - r, 0, cx + r, 0);
+    shade.addColorStop(0, 'rgba(0,0,0,.55)'); shade.addColorStop(.2, 'rgba(0,0,0,0)'); shade.addColorStop(.74, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,.6)');
+    ctx.fillStyle = shade; ctx.fillRect(cx - r, tubeTop, r * 2, tubeH);
+    // fixed reflections: one crisp streak, one faint, and a soft wide sheen
     const gl = ctx.createLinearGradient(cx - r, 0, cx + r, 0);
-    gl.addColorStop(0, 'rgba(255,250,240,0)'); gl.addColorStop(.22, 'rgba(255,250,240,.16)'); gl.addColorStop(.3, 'rgba(255,250,240,0)'); gl.addColorStop(.78, 'rgba(255,250,240,0)'); gl.addColorStop(.86, 'rgba(255,250,240,.07)'); gl.addColorStop(1, 'rgba(255,250,240,0)');
+    gl.addColorStop(0, 'rgba(255,250,240,0)'); gl.addColorStop(.1, 'rgba(255,250,240,.05)'); gl.addColorStop(.19, 'rgba(255,250,240,.1)'); gl.addColorStop(.215, 'rgba(255,250,240,.34)'); gl.addColorStop(.25, 'rgba(255,250,240,.1)'); gl.addColorStop(.36, 'rgba(255,250,240,0)');
+    gl.addColorStop(.8, 'rgba(255,250,240,0)'); gl.addColorStop(.87, 'rgba(255,250,240,.12)'); gl.addColorStop(.9, 'rgba(255,250,240,0)'); gl.addColorStop(1, 'rgba(255,250,240,0)');
     ctx.fillStyle = gl; ctx.fillRect(cx - r, tubeTop, r * 2, tubeH);
     // glints rising inside the glass
     ctx.save(); ctx.beginPath(); ctx.rect(cx - r, tubeTop, r * 2, tubeH); ctx.clip(); ctx.fillStyle = 'rgba(255,250,240,.9)'; ctx.shadowColor = C(1); ctx.shadowBlur = 6; ctx.beginPath();
-    for (const g of GLINTS) { g.y -= dt * g.s * (.4 + .6 * power); if (g.y < 0) { g.y = 1; g.a = Math.random() * TAU; } const z = Math.cos(g.a + t * .3); if (z < .1) continue;
+    for (const g of GLINTS) { g.y -= dt * g.s * (.4 + .6 * power + boost * .8); if (g.y < 0) { g.y = 1; g.a = Math.random() * TAU; } const z = Math.cos(g.a + t * .3); if (z < .1) continue;
       const gx = cx + Math.sin(g.a + t * .3) * r * .78, gy = tubeTop + g.y * tubeH, gr = S * .0035 * z * (.6 + .4 * Math.sin(g.y * Math.PI)); ctx.moveTo(gx + gr, gy); ctx.arc(gx, gy, gr, 0, TAU); }
     ctx.fill(); ctx.restore();
 
@@ -161,20 +196,43 @@
     const beam = ctx.createLinearGradient(0, skY + skH, 0, fy); beam.addColorStop(0, C(.18)); beam.addColorStop(1, C(0));
     ctx.fillStyle = beam; ctx.beginPath(); ctx.moveTo(cx - r * .3, skY + skH + r * .4); ctx.lineTo(cx + r * .3, skY + skH + r * .4); ctx.lineTo(cx + r * 2.6, fy); ctx.lineTo(cx - r * 2.6, fy); ctx.closePath(); ctx.fill();
 
+    // a slanted band of light crosses the pole every few seconds: soft on the glass, brighter on the metal
+    const swp = (t % SWEEP_PERIOD) / SWEEP_TIME;
+    if (swp < 1 && lit > .99) {
+      const top = ballY - ballR, bw = r * .42, sx = cx - cr - bw * 2 + swp * (cr * 2 + bw * 4), sa = Math.sin(swp * Math.PI), mid = (top + footY) / 2;
+      const band = a => { const g = ctx.createLinearGradient(sx - bw, 0, sx + bw, 0); g.addColorStop(0, 'rgba(255,250,240,0)'); g.addColorStop(.5, `rgba(255,250,240,${(a * sa).toFixed(3)})`); g.addColorStop(1, 'rgba(255,250,240,0)'); return g; };
+      ctx.save(); ctx.beginPath(); ctx.rect(cx - r, tubeTop, r * 2, tubeH); ctx.clip(); ctx.transform(1, 0, -.3, 1, .3 * mid, 0);
+      ctx.fillStyle = band(.26); ctx.fillRect(sx - bw, top, bw * 2, footY - top); ctx.restore();
+      ctx.save(); ctx.globalCompositeOperation = 'source-atop'; ctx.beginPath(); ctx.rect(cx - cr - 1, top, cr * 2 + 2, footY - top); ctx.rect(cx - r, tubeTop, r * 2, tubeH); ctx.clip('evenodd'); ctx.transform(1, 0, -.3, 1, .3 * mid, 0);
+      ctx.fillStyle = band(.5); ctx.fillRect(sx - bw, top, bw * 2, footY - top); ctx.restore();
+    }
+
+    // entrance: everything below the light line stays dim until the line passes
+    if (lit < 1) {
+      const top = ballY - ballR - S * .02, bot = fy, ly = top + (bot - top) * lit, edge = S * .07;
+      ctx.save(); ctx.globalCompositeOperation = 'destination-out';
+      const m = ctx.createLinearGradient(0, ly - edge, 0, ly); m.addColorStop(0, 'rgba(0,0,0,0)'); m.addColorStop(1, 'rgba(0,0,0,.9)');
+      ctx.fillStyle = m; ctx.fillRect(cx - S * .32, ly - edge, S * .64, bot - ly + edge + S * .05); ctx.restore();
+      if (lit > 0) { const la = Math.sin(lit * Math.PI), ll = ctx.createLinearGradient(cx - cr * 1.5, 0, cx + cr * 1.5, 0); ll.addColorStop(0, C(0)); ll.addColorStop(.5, `rgba(255,250,240,${la.toFixed(3)})`); ll.addColorStop(1, C(0));
+        ctx.strokeStyle = ll; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(cx - cr * 1.5, ly); ctx.lineTo(cx + cr * 1.5, ly); ctx.stroke(); }
+    }
+
     // slow scan line over the tube
     const sp = (t / SCAN_PERIOD) % 1, sy = tubeTop + sp * tubeH, sa = .5 * Math.pow(Math.sin(sp * Math.PI), 2);
     const sl = ctx.createLinearGradient(cx - r * 1.6, 0, cx + r * 1.6, 0); sl.addColorStop(0, C(0)); sl.addColorStop(.5, C(sa)); sl.addColorStop(1, C(0));
     ctx.strokeStyle = sl; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(cx - r * 1.6, sy); ctx.lineTo(cx + r * 1.6, sy); ctx.stroke();
+    ctx.restore(); // end of the lean
 
-    // mirror reflection on the floor, fading out
-    const srcTop = ballY - ballR, srcH = footY - srcTop, refH = srcH * .42, ry = footY + 2;
-    ctx.save(); ctx.globalAlpha = .2; ctx.translate(0, ry); ctx.scale(1, -1);
-    ctx.drawImage(cv, Math.max(0, (cx - cr * 1.3) * dpr), srcTop * dpr, cr * 2.6 * dpr, srcH * dpr, cx - cr * 1.3, -refH, cr * 2.6, refH); ctx.restore();
+    // mirror reflection on a polished floor: clear right under the foot, fading out below
+    const srcTop = ballY - ballR, srcH = footY - srcTop, refH = srcH * .46, ry = footY + 1;
+    const hw = cr * 1.3 + Math.abs(Math.sin(ang)) * srcH, rx = Math.max(0, cx - hw);
+    ctx.save(); ctx.globalAlpha = .36; ctx.translate(0, ry); ctx.scale(1, -1);
+    ctx.drawImage(cv, rx * dpr, srcTop * dpr, hw * 2 * dpr, srcH * dpr, rx, -refH, hw * 2, refH); ctx.restore();
     ctx.save(); ctx.globalCompositeOperation = 'destination-out'; const fadeR = ctx.createLinearGradient(0, ry, 0, ry + refH);
-    fadeR.addColorStop(0, 'rgba(0,0,0,.2)'); fadeR.addColorStop(1, 'rgba(0,0,0,1)'); ctx.fillStyle = fadeR; ctx.fillRect(cx - cr * 1.4, ry, cr * 2.8, refH + 2); ctx.restore();
+    fadeR.addColorStop(0, 'rgba(0,0,0,0)'); fadeR.addColorStop(.25, 'rgba(0,0,0,.45)'); fadeR.addColorStop(1, 'rgba(0,0,0,1)'); ctx.fillStyle = fadeR; ctx.fillRect(rx - 2, ry, hw * 2 + 4, refH + 2); ctx.restore();
 
     // words in front of the pole
-    items.filter(it => it.z >= 0).sort((a, b) => a.z - b.z).forEach(it => glowText(it.w, it.x, it.y, .3 + .7 * it.z, fs, it === best && it.z > .8));
+    items.filter(it => it.z >= 0 && it.f > 0).sort((a, b) => a.z - b.z).forEach(it => glowText(it.w, it.x, it.y, (.3 + .7 * it.z) * it.f, fs, it === best && it.z > .8 && it.f > .99));
 
   }
 
