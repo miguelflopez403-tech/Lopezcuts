@@ -449,7 +449,7 @@
   function go(step) { B.step = Math.max(0, step); B.error = ''; render(); body.scrollTop = 0; if (B.step === 1) loadDays(); }
 
   function header(title, stepTxt, pct) {
-    $('#sheetTitle').textContent = title; $('#sheetStep').textContent = stepTxt; $('#progressBar').style.width = pct + '%';
+    $('#sheetTitle').textContent = title; $('#sheetStep').textContent = stepTxt; $('#progressBar').style.transform = `scaleX(${pct / 100})`;
   }
   function render() {
     const s = B.step;
