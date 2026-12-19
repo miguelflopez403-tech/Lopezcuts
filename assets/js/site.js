@@ -304,7 +304,7 @@
   // ---------------- Top banner: news for clients + fully booked ----------------
   // News shows from the day the site goes live through `until` (Salt Lake time), then hides on its own.
   // To post new news, change the text and date here.
-  const NEWS = { until: '2026-12-28', bold: '', text: 'I\u2019m home cutting in VA Dec\u00a023, 24, 26, 27 and\u00a028.', link: 'Get a hometown cut', href: '#hometown' };
+  const NEWS = { until: '2026-12-27', bold: '', text: 'I\u2019m home cutting in VA Dec\u00a023, 24, 26 and\u00a027.', link: 'Get a hometown cut', href: '#hometown' };
   const IG = 'https://instagram.com/lopezcuts.dmv';
   function showNotice() {
     const n = $('#siteNotice'); if (!n) return;
