@@ -223,8 +223,8 @@
         ],
         reviews: [], portfolio_items: [], audit_log: [],
       };
-      // Miguel's real weekly hours from Booksy (Nov 2026)
-      const HOURS = [[0, '13:20', '17:20'], [1, '15:20', '17:20'], [2, '13:00', '15:40'], [3, '17:00', '19:40'], [5, '13:00', '15:40']];
+      // Miguel's real weekly hours, spring 2027
+      const HOURS = [[0, '12:40', '18:00'], [1, '17:00', '19:40'], [2, '13:00', '17:00'], [3, '17:00', '19:40']];
       const slotTimes = wd => HOURS.filter(x => x[0] === wd).flatMap(([, a, b]) => { const out = []; const mm = x => +x.slice(0, 2) * 60 + +x.slice(3); for (let m = mm(a); m + 40 <= mm(b); m += 40) out.push(T.hm(m)); return out; });
       HOURS
         .forEach(([w, a, b]) => { d.working_hours.push({ id: uuid(), staff_id: STAFF, weekday: w, start_time: a + ':00', end_time: b + ':00' }); d.working_hours.push({ id: uuid(), staff_id: STAFF2, weekday: w, start_time: '10:00:00', end_time: '16:00:00' }); });
