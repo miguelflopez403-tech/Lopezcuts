@@ -1,0 +1,81 @@
+/* Lopez Cuts motion: scroll (loaded after site.css)
+ * Every "waiting" state below is switched on by fx-scroll.js only, so with the script
+ * missing the page looks exactly as it does without this file. Transform + opacity only
+ * (plus stroke-dashoffset on two tiny SVG strokes and a colour swap on the step numbers). */
+
+/* ---------- 1. How it works: gold rail + number badges that switch on ---------- */
+.fx-steps .step-n { position: relative; isolation: isolate; transition: color .25s linear .2s; }
+.fx-steps .step-n::before { content: ''; position: absolute; inset: -1px; z-index: -1; border-radius: 50%; background: var(--gold-grad); opacity: 0; transform: scale(.55); transition: opacity .3s linear, transform .45s var(--ease); }
+.fx-steps .fx-on .step-n { color: #17130a; }
+.fx-steps .fx-on .step-n::before { opacity: 1; transform: none; transition-delay: .18s; }
+.fx-ring { position: absolute; inset: -5px; width: calc(100% + 10px); height: calc(100% + 10px); z-index: 1; fill: none; stroke: var(--gold); stroke-width: 1; stroke-linecap: round; pointer-events: none; overflow: visible; transform: rotate(-90deg); opacity: 0; transition: opacity .3s linear; }
+.fx-steps.fx-row .fx-ring { transform: rotate(180deg); }
+.fx-ring circle { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .4s var(--ease); }
+.fx-on .fx-ring { opacity: .9; transition-duration: .1s; }
+.fx-on .fx-ring circle { stroke-dashoffset: 0; transition-duration: .6s; }
+.fx-seg { position: absolute; z-index: 1; display: block; pointer-events: none; background: rgb(215 178 99 / 16%); }
+.fx-seg > i { position: absolute; inset: 0; display: block; background: var(--gold); transform: scale(0); will-change: transform; }
+.fx-seg.fx-v { width: 1px; }
+.fx-seg.fx-v > i { transform-origin: 50% 0; }
+.fx-seg.fx-h { height: 1px; }
+.fx-seg.fx-h > i { transform-origin: 0 50%; }
+/* reduced motion: everything lit, nothing moves */
+.fx-steps.fx-still .fx-seg > i { transform: none; }
+.fx-steps.fx-still .step-n, .fx-steps.fx-still .step-n::before, .fx-steps.fx-still .fx-ring, .fx-steps.fx-still .fx-ring circle { transition: none; }
+
+/* ---------- 2. Cut line where two page bands meet ---------- */
+.fx-cut-host { position: relative; }
+.fx-cut { --fx-cut-c: var(--gold); --fx-cut-d: 1.05s; position: absolute; left: 0; right: 0; top: -10px; height: 21px; overflow: hidden; pointer-events: none; color: var(--fx-cut-c); }
+.band:not(.ink) > .fx-cut { --fx-cut-c: #b68a3a; --fx-cut-c: color-mix(in srgb, var(--gold) 55%, var(--gold-deep)); }
+.fx-cut-line { position: absolute; left: 0; right: 0; top: 10px; height: 1px; display: block; background: linear-gradient(90deg, transparent 0, var(--fx-cut-c) 9%, var(--fx-cut-c) 91%, transparent 100%); opacity: .85; transform-origin: 0 50%; }
+.fx-cut-run { position: absolute; inset: 0; display: block; }
+.fx-cut-ic { position: absolute; right: -8px; top: 2.5px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.fx-cut.fx-wait .fx-cut-line { transform: scaleX(0); }
+.fx-cut.fx-wait .fx-cut-run { transform: translateX(-100%); }
+.fx-cut.fx-go .fx-cut-line { animation: fx-cut-line var(--fx-cut-d) cubic-bezier(.6, .05, .25, 1) both; }
+.fx-cut.fx-go .fx-cut-run { animation: fx-cut-run var(--fx-cut-d) cubic-bezier(.6, .05, .25, 1) both; }
+.fx-cut.fx-go .fx-cut-ic { animation: fx-cut-ic var(--fx-cut-d) linear both; }
+@keyframes fx-cut-line { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes fx-cut-run { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes fx-cut-ic { 0% { opacity: 0; } 12% { opacity: 1; } 62% { opacity: 1; } 92%, 100% { opacity: 0; } }
+
+/* ---------- 3. Review stars light up one after another ---------- */
+.fx-stars { position: relative; width: -moz-fit-content; width: fit-content; align-self: flex-start; }
+.fx-stars::after { content: ''; position: absolute; inset: -1px 0; background: var(--card); opacity: .8; transform: scaleX(0); transform-origin: 100% 50%; pointer-events: none; }
+.fx-stars.fx-wait::after { transform: none; }
+.fx-stars.fx-go::after { animation: fx-stars .34s steps(5, end) both; }
+@keyframes fx-stars { from { transform: none; } to { transform: scaleX(0); } }
+.fx-badge { position: relative; }
+.fx-trace { position: absolute; inset: -1px; width: calc(100% + 2px); height: calc(100% + 2px); fill: none; stroke: var(--gold); stroke-width: 1; pointer-events: none; overflow: visible; opacity: .7; }
+.fx-trace rect { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.fx-badge.fx-wait .fx-trace rect { stroke-dashoffset: 1; }
+.fx-badge.fx-go .fx-trace rect { animation: fx-trace 1s cubic-bezier(.5, 0, .2, 1) both; }
+@keyframes fx-trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+/* ---------- 4. Tap feedback (touch) ---------- */
+.faq-item summary, .step-d > summary { transition: transform .2s var(--ease); }
+.fx-taps :is(.btn, .car-chip, .faq-item > summary, .step-d > summary) { -webkit-tap-highlight-color: transparent; }
+.fx-press.fx-press { transform: scale(.965); transition-duration: .09s; }
+summary.fx-press.fx-press { transform: scale(.985); }
+.fx-rip { position: absolute; inset: 0; z-index: 3; display: block; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.fx-rip > i { --fx-rip-c: #b68a3a; --fx-rip-c: color-mix(in srgb, var(--gold) 55%, var(--gold-deep)); position: absolute; display: block; border-radius: 50%; border: 1px solid var(--fx-rip-c); background: rgb(215 178 99 / 12%); background: color-mix(in srgb, currentColor 9%, transparent); animation: fx-rip .6s cubic-bezier(.2, .6, .25, 1) both; }
+.band.ink .fx-rip > i, .hero .fx-rip > i, .nav .fx-rip > i, .btn.ink > .fx-rip > i { --fx-rip-c: var(--gold); }
+.btn.gold > .fx-rip > i { border-color: rgb(255 251 230 / 90%); background: rgb(255 251 230 / 13%); }
+.fx-rip.fx-out { opacity: 0; transition: opacity .12s linear; }
+@keyframes fx-rip { from { transform: scale(.12); opacity: 1; } 55% { opacity: .7; } to { transform: none; opacity: 0; } }
+
+/* ---------- 5. Answers ease in when a question or step is opened (the row itself still opens instantly) ---------- */
+.fx-ease .faq-item[open] > p, .fx-ease .step-d[open] > p { animation: fx-answer .36s var(--ease) both; }
+@keyframes fx-answer { from { opacity: 0; transform: translateY(-6px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-rip { display: none; }
+  .fx-press.fx-press, summary.fx-press.fx-press { transform: none; }
+  .fx-ease .faq-item[open] > p, .fx-ease .step-d[open] > p { animation: none; }
+}
+
+@media (min-width: 900px) {
+  .fx-cut { top: -12px; height: 25px; }
+  .fx-cut-line { top: 12px; }
+  .fx-cut-ic { width: 20px; height: 20px; right: -10px; }
+}
