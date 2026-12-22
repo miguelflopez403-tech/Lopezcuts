@@ -436,6 +436,7 @@
     if (opts.ref) B.ref = opts.ref;
     // "Next opening" button: hold that day and time while the client picks a service.
     B.hold = opts.day && opts.slot ? { day: opts.day, slot: opts.slot } : null;
+    B.held = B.hold; // kept so the time comes back if they pick Skip the Line or Hometown and then change their mind
     if (B.hold) { B.day = B.hold.day; B.slot = B.hold.slot; }
     sheet.showModal(); render();
   }
@@ -477,13 +478,17 @@
   }
 
   function stepService() {
-    const mains = state.services.filter(s => !s.is_addon && s.bookable && s.active && (B.hold ? !s.on_request && svcOk(B.hold.day, s.id) : true));
+    const mains = state.services.filter(s => !s.is_addon && s.bookable && s.active);
+    // With a time held, Skip the Line and Hometown still show: picking one lets go of the held time (it comes back if they switch back).
+    const fits = s => !B.held || (!s.on_request && svcOk(B.held.day, s.id));
+    const pick = s => { B.serviceId = s.id; if (B.held) { B.hold = fits(s) ? B.held : null; B.day = B.hold ? B.hold.day : null; } B.slot = B.hold ? B.hold.slot : null; render(); };
     const adds = addonList();
     return [
       B.ref ? h('div', { class: 'ref-box', style: 'margin-bottom:12px' }, h('div', { class: 'ref-row' }, h('img', { src: B.ref.url, alt: '' }), h('div', {}, h('b', {}, 'Reference added'), h('span', { class: 'muted small' }, `${B.ref.cat || 'Your pick'}. Change it on the last step.`)), h('button', { class: 'btn sm ghost-dark ref-remove', type: 'button', 'aria-label': 'Remove reference photo', onclick: () => { saveRef(null); render(); } }, 'Remove'))) : null,
       B.hold ? h('div', { class: 'hold-note' }, icon('clock'), h('span', {}, h('b', {}, `${T.dayLabel(B.hold.day, { weekday: 'long', month: 'short', day: 'numeric' })} at ${T.time(B.hold.slot)}${zt(B.hold.slot)}`), ' is saved for you. Pick your service to keep going.')) : null,
+      !B.hold && B.held && svc() ? h('div', { class: 'hold-note' }, icon('clock'), h('span', {}, isRush() ? h('b', {}, 'Skip the Line has no time to pick.') : h('b', {}, /hometown/i.test(svc().name) ? 'Hometown cuts have their own days.' : 'This one has its own days.'), isRush() ? ' Tell me when you need it by on the next step.' : ' Pick your day on the next step.')) : null,
       h('p', { class: 'opt-label' }, 'Service'),
-      h('div', { class: 'svc-list', role: 'radiogroup', 'aria-label': 'Service' }, mains.map(s => h('button', { class: 'svc', type: 'button', role: 'radio', 'aria-checked': String(B.serviceId === s.id), onclick: () => { B.serviceId = s.id; B.slot = B.hold ? B.hold.slot : null; render(); } },
+      h('div', { class: 'svc-list', role: 'radiogroup', 'aria-label': 'Service' }, mains.map(s => h('button', { class: 'svc', type: 'button', role: 'radio', 'aria-checked': String(B.serviceId === s.id), onclick: () => pick(s) },
         h('span', { class: 'box' }, icon('check')),
         h('span', { class: 'grow' }, h('span', { class: 'nm' }, s.name, s.on_request ? h('span', { class: 'rush-tag' }, 'ASAP') : null), h('span', { class: 'ds' }, s.special_days_only ? (svcDays(s.id).length ? `Only ${listDays(svcDays(s.id))}${T.placeOfDay(svcDays(s.id)[0]) ? ' in ' + T.placeOfDay(svcDays(s.id)[0]) : ''}` : 'No hometown days open right now') : s.description)),
         h('span', { class: 'pr' }, s.new_client_price != null ? [money(s.new_client_price), h('small', {}, `first visit · ${money(s.price)} after`)] : money(s.price))))),
