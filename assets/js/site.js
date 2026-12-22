@@ -723,7 +723,7 @@
         h('div', {}, h('b', {}, `${cut.service || 'Haircut'} · ${T.date(cut.date, { month: 'short', day: 'numeric' })}`),
           cut.notes ? h('p', { class: 'cut-notes' }, cut.notes) : h('p', { class: 'muted small' }, 'Miguel saved a photo of this cut.'))),
       h('button', { class: 'btn gold block', type: 'button', onclick: () => bookSame(cut) }, icon('cal'), 'Book this again'),
-      h('p', { class: 'muted small' }, 'Most cuts look best rebooked in 3 to 4 weeks.'));
+      h('p', { class: 'muted small' }, 'Most cuts look best rebooked in 4 to 5 weeks.'));
   }
   function friendCard(bk) {
     const link = `${location.origin}/?ref=${bk.ref_code}`;
