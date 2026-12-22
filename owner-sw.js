@@ -9,8 +9,8 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification(m.title || 'Lopezcuts', {
     body: m.body || '',
     tag: m.tag || undefined,
-    icon: '/assets/img/icon-512.png',
-    badge: '/assets/img/favicon-64.png',
+    icon: '/assets/img/icon-512.png?v=crest1',
+    badge: '/assets/img/favicon-64.png?v=crest1',
     data: { url: new URL(m.url || '/owner', self.location.origin).href },
   }));
 });
