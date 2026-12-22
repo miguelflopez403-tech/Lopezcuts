@@ -40,7 +40,7 @@
       const old = head.querySelector('.fxg-tally');
       const nums = [...chips.querySelectorAll('.car-chip small')].map(s => parseInt(s.textContent, 10));
       if (nums.length < 2 || nums.some(n => !(n > 0))) { if (old) old.remove(); return; }
-      const total = nums.reduce((a, n) => a + n, 0), key = total + '/' + nums.length;
+      const all = parseInt((document.getElementById('work') || {}).dataset?.allPhotos, 10), total = all > 0 ? all : nums.reduce((a, n) => a + n, 0), key = total + '/' + nums.length;
       if (old && old.dataset.k === key) return;
       if (old) old.remove();
       const p = el('p', 'fxg-tally'); p.dataset.k = key;

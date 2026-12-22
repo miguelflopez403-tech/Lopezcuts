@@ -128,6 +128,8 @@
   let carTimer = null;
   function renderGallery() {
     const boxes = galleryBoxes(), real = boxes.filter(b => b.photos.length);
+    // Miguel (2026-12-22): the header shows the whole portfolio's photo count, not just the homepage picks.
+    { const w = document.getElementById('work'), all = state.portfolioAll || []; if (w && all.length) w.dataset.allPhotos = String(all.length); }
     $('#placeholderNote').hidden = !!real.length || !boxes.length;
     if (!real.length) {
       $('#gallery').className = 'gallery';
