@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Pole lab · Lopez Cuts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+<style>
+  :root { --gold: #d7b263; --gold-hi: #f2e2a8; --ink: #050505; --muted: #a59d8c; }
+  * { box-sizing: border-box; }
+  html { background: var(--ink); }
+  body { margin: 0; color: #f3efe6; font: 400 1rem/1.5 Archivo, system-ui, sans-serif; background: radial-gradient(120% 80% at 50% 0%, #14110b 0%, #050505 60%); min-height: 100dvh; }
+  header { padding: clamp(20px, 4vw, 40px) clamp(18px, 4vw, 48px) 8px; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+  h1 { margin: 0; font: 400 clamp(2.2rem, 6vw, 3.6rem)/.95 "Bebas Neue", Archivo, sans-serif; letter-spacing: .03em; }
+  h1 span { color: var(--gold); }
+  header p { margin: 6px 0 0; color: var(--muted); max-width: 46ch; }
+  button { font: 600 .9rem/1 Archivo, sans-serif; color: #17130a; background: var(--gold); border: 0; border-radius: 999px; padding: .8em 1.3em; cursor: pointer; }
+  main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(10px, 1.6vw, 22px); padding: clamp(12px, 2vw, 24px) clamp(18px, 4vw, 48px) 48px; }
+  figure { margin: 0; border: 1px solid rgb(215 178 99 / 22%); border-radius: 22px; background: #000; overflow: hidden; display: flex; flex-direction: column; }
+  .stage { position: relative; height: min(74dvh, 820px); min-height: 440px; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  figcaption { padding: 14px 18px 18px; border-top: 1px solid rgb(215 178 99 / 16%); }
+  figcaption b { display: block; font: 400 1.7rem/1 "Bebas Neue", Archivo, sans-serif; letter-spacing: .05em; color: var(--gold-hi); }
+  figcaption b i { font-style: normal; color: var(--gold); margin-right: .35em; }
+  figcaption span { color: var(--muted); font-size: .92rem; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } .stage { height: 78dvh; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Pole lab: <span>three 3D models</span></h1>
+    <p>Drag a pole sideways to spin it. Scroll and they all speed up. Nothing here is on the live site.</p>
+  </div>
+  <button type="button" data-replay>Replay the entrance</button>
+</header>
+<main>
+  <figure><div class="stage" data-pole="showroom"><canvas role="img" aria-label="Polished gold and glass barber pole in 3D"></canvas></div>
+    <figcaption><b><i>1</i>Showroom</b><span>Polished gold, real glass, mirror floor. The closest to a real pole.</span></figcaption></figure>
+  <figure><div class="stage" data-pole="hologram"><canvas role="img" aria-label="Hologram barber pole in 3D"></canvas></div>
+    <figcaption><b><i>2</i>Hologram</b><span>Today's look, rebuilt in true 3D. See-through, with rising sparks.</span></figcaption></figure>
+  <figure><div class="stage" data-pole="sculpture"><canvas role="img" aria-label="Sculpted gold ribbon barber pole in 3D"></canvas></div>
+    <figcaption><b><i>3</i>Sculpture</b><span>No glass. Solid gold ribbons wind round a black rod. Big and clean.</span></figcaption></figure>
+</main>
+<script src="assets/js/lab/pole-lab.js" defer></script>
+</body>
+</html>
