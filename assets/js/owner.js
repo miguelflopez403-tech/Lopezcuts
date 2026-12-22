@@ -508,7 +508,7 @@
       h('div', { class: 'stack' }, body));
   }
   // Thank-you texts after a visit: one-tap rebook (their booking link shows their cut card),
-  // a light "3 to 4 weeks" nudge, review, and their own bring-a-friend link. Same text as sms_body() in the database.
+  // a light "4 to 5 weeks" nudge, review, and their own bring-a-friend link. Same text as sms_body() in the database.
   const creditAmt = () => +(S().referral_credit ?? 0);
   const friendLink = c => c?.ref_code ? `${(S().site_url || siteBase()).replace(/\/$/, '')}/?ref=${c.ref_code}` : '';
   function followupText(a) {
@@ -520,7 +520,7 @@
     return first
       ? `Thanks for coming in, ${firstName(c.full_name)}! Hope you love the cut.`
         + `\nYour cut and one-tap rebook: ${manageUrl(a.manage_token)}`
-        + `\nMost cuts look best rebooked in 3 to 4 weeks. A quick review on that link helps me a lot.`
+        + `\nMost cuts look best rebooked in 4 to 5 weeks. A quick review on that link helps me a lot.`
         + friend + `\n- Miguel`
       : `Thanks again, ${firstName(c.full_name)}! Rebook the same cut in one tap: ${manageUrl(a.manage_token)}`
         + `\nEnjoyed it? A quick review on that link means a lot.`

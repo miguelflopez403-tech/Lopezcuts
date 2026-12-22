@@ -2080,7 +2080,7 @@ begin
                      when s.referral_credit > 0 then format(E'\nBring a friend: %s/?ref=%s (you get $%s off when they come in)', v_site, c.ref_code, v_credit)
                      else format(E'\nBring a friend: %s/?ref=%s', v_site, c.ref_code) end;
     if a.new_client or v_visits <= 1 then
-      return format(E'Thanks for coming in, %s! Hope you love the cut.\nYour cut and one-tap rebook: %s\nMost cuts look best rebooked in 3 to 4 weeks. A quick review on that link helps me a lot.%s\n- Miguel%s',
+      return format(E'Thanks for coming in, %s! Hope you love the cut.\nYour cut and one-tap rebook: %s\nMost cuts look best rebooked in 4 to 5 weeks. A quick review on that link helps me a lot.%s\n- Miguel%s',
                     v_first, v_link, v_friend, v_stop);
     end if;
     return format(E'Thanks again, %s! Rebook the same cut in one tap: %s\nEnjoyed it? A quick review on that link means a lot.%s\n- Miguel%s',
