@@ -29,12 +29,11 @@
 
 /* ghost word behind the strip */
 .gallery-car.fxg-on .carousel { margin-top: var(--fxg-lift); }
-.fxg-word { position: absolute; z-index: -1; left: calc(50% - 50vw); width: 100vw; top: calc(var(--fxg-f) * -.5 + 2px); height: var(--fxg-f); overflow: hidden; pointer-events: none; transition: opacity .38s ease; }
-.fxg-word-in { display: flex; width: max-content; will-change: transform; font: 400 var(--fxg-f)/1 var(--display); letter-spacing: .03em; white-space: nowrap; text-transform: uppercase; color: rgb(215 178 99 / 9%); }
-.fxg-word-in span { flex: none; padding-right: .42em; }
-@supports (-webkit-text-stroke: 1px #000) { .fxg-word-in { color: transparent; -webkit-text-stroke: 1px rgb(215 178 99 / 55%); } }
-/* the word sinks into the stage just below the tops of the photos, so no stray strokes show in the gaps */
-.fxg-word::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(10 9 8 / 0%) 40%, #0a0908 66%); }
+.fxg-word { position: absolute; z-index: -1; left: calc(50% - 50vw); width: 100vw; top: 0; height: 100%; overflow: hidden; pointer-events: none; transition: opacity .38s ease; }
+.fxg-word-up, .fxg-word-in { height: 100%; }
+.fxg-word-in { display: flex; width: max-content; will-change: transform; }
+/* a field of mini logo emblems, drifting slowly behind the photos (Miguel's pick, 2026-12-22) */
+.fxg-stripes { flex: none; display: block; height: 100%; background: url(../img/emblem-tile.svg) 0 0 / 132px 124px repeat; opacity: .2; }
 .fxg-pre .fxg-word { opacity: 0; }
 .fxg-swap .fxg-word, .fxg-swap .fxg-frame { opacity: 0; }
 
@@ -123,4 +122,10 @@
   .car-card.fxg-lit::after { display: none; }
   .lightbox.fxg-flip[open], .lightbox.fxg-flip::backdrop, .lightbox.fxg-flip .lb-cap, .lightbox.fxg-flip .lb-close, .lightbox.fxg-flip .lb-ref { animation: none; }
   .pf-tile.fxg-pre, .pf-tile.fxg-pre img { clip-path: none; transform: none; transition: none; }
+}
+
+/* Stepping through photos in the opened view: each one eases in instead of snapping. */
+@media (prefers-reduced-motion: no-preference) {
+  .lightbox[open] .lb-media > img:not(.fxg-ghost) { animation: fxg-step .32s cubic-bezier(.2, .7, .2, 1) both; }
+  @keyframes fxg-step { from { opacity: 0; transform: scale(1.012); } }
 }

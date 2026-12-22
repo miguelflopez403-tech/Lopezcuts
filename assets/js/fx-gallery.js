@@ -73,18 +73,16 @@
 
     // --- ghost word: the active category, repeated across the stage ---
     function setWord() {
-      if (!word || !chips) return;
-      const on = chips.querySelector('.car-chip.on span'), txt = on ? on.textContent.trim() : '';
-      if (!txt) return;
-      const fresh = txt !== label || !wordIn.firstChild, ww = word.offsetWidth;
-      if (fresh || ww !== wordW) {
-        label = txt; wordW = ww; par = 0;
-        const unit = el('span', '', txt);
+      // Miguel (2026-12-22): no haircut name behind the photos, a graphic instead. He picked mini logo emblems, drifting.
+      if (!word) return;
+      const ww = word.offsetWidth, first = !wordIn.firstChild;
+      // The emblem field covers the whole black stage, not only the strip.
+      if (car && gal) { word.style.top = -car.offsetTop + 'px'; word.style.height = gal.offsetHeight + 'px'; }
+      if (first || ww !== wordW) {
+        wordW = ww; par = 0; unitW = 132; // one tile of the emblem pattern (matches the CSS background-size)
+        const unit = el('span', 'fxg-stripes'); unit.style.width = (ww + unitW * 2) + 'px';
         wordIn.replaceChildren(unit);
-        unitW = unit.offsetWidth || 1;
-        const n = Math.min(12, Math.ceil(ww / unitW) + 2);
-        for (let i = 1; i < n; i++) wordIn.append(el('span', '', txt));
-        if (fresh && seen && !mq.matches && wordIn.animate) wordIn.parentNode.animate([{ opacity: 0, transform: 'translate3d(0,14%,0)' }, { opacity: 1, transform: 'none' }], { duration: 700, easing: EASE });
+        if (first && seen && !mq.matches && wordIn.animate) wordIn.parentNode.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: EASE });
       }
     }
 
