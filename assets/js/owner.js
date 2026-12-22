@@ -161,12 +161,14 @@
       h('button', { class: 'btn ghost block', type: 'button', onclick: async () => { await LC.auth.signOut(); location.reload(); } }, 'Sign out')));
   }
 
+  let reconnecting = false, reconnectTimer = null, reconnectTries = 0;
   async function gate() {
-    if (gating) return; gating = true;
+    if (gating) return; gating = true; reconnecting = false; clearTimeout(reconnectTimer);
     try {
       const lu = await lockedUntil(); if (lu) { await LC.auth.signOut().catch(() => { }); return showLocked(lu); }
       const prof = await LC.auth.profile();
-      if (!prof) return showLogin();
+      // No profile but the sign-in is still saved on this device: the connection dropped, so wait instead of asking for the password.
+      if (!prof) { if (await stillSignedIn()) return showReconnect(); if (auth.hidden || !$('#lgEmail')) showLogin(); return; } // keep a sign-in card that is already up, with its message
       if (!prof.role || prof.active === false) return showNoAccess(prof);
       ME = prof;
       if (prof.role !== 'employee') {
@@ -174,9 +176,25 @@
         if (aal.currentLevel !== 'aal2') { const f = await LC.auth.factors(); return f.length ? showMfaChallenge(f[0].id) : showMfaEnroll(); }
       }
       await enter();
-    } catch (e) { showLogin(e.message); }
-    finally { gating = false; }
+    } catch (e) { if (await stillSignedIn()) showReconnect(); else showLogin(e.message); }
+    finally { gating = false; if (!reconnecting) reconnectTries = 0; }
   }
+
+  // A dropped connection while opening the app must not look like being signed out.
+  const stillSignedIn = async () => { try { return !!(await LC.auth.session()); } catch { return false; } };
+  function stopReconnect() { reconnecting = false; clearTimeout(reconnectTimer); }
+  function retryGate() { if (!reconnecting || gating) return; clearTimeout(reconnectTimer); gate(); }
+  function showReconnect() {
+    reconnecting = true; reconnectTries++;
+    showAuth(h('div', { class: 'stack' }, h('h2', {}, 'Reconnecting…'),
+      h('p', { class: 'muted' }, 'You\'re still signed in on this device. The connection dropped, so the app is trying again.'),
+      h('button', { class: 'btn gold block', type: 'button', onclick: retryGate }, 'Try again'),
+      h('button', { class: 'btn ghost block', type: 'button', onclick: () => { stopReconnect(); showLogin(); } }, 'Sign in instead')));
+    clearTimeout(reconnectTimer);
+    if (reconnectTries <= 8) reconnectTimer = setTimeout(retryGate, Math.min(2000 * reconnectTries, 10000));
+  }
+  addEventListener('online', retryGate);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') retryGate(); });
 
   // "Remember me" (owner only): this device stays signed in for 30 days instead of locking after 30 idle minutes.
   // The 30 days restart each time the device is used, so a device in regular use stays remembered.
