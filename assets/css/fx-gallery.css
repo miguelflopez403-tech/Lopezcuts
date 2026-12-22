@@ -1,0 +1,35 @@
+/* Lopez Cuts motion: gallery (loaded after site.css) */
+
+/* 2. Light pass: one soft diagonal highlight crosses the photo, then the layer is gone. */
+.car-card.fxg-lit::after {
+  content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background: linear-gradient(104deg, transparent 34%, rgb(255 248 232 / 8%) 43%, rgb(255 250 240 / 18%) 47%, rgb(255 252 244 / 32%) 50%, rgb(255 250 240 / 18%) 53%, rgb(255 248 232 / 8%) 57%, transparent 66%);
+  transform: translate3d(-101%, 0, 0);
+  animation: fxg-sweep 1.05s cubic-bezier(.35, .1, .3, 1) .12s both;
+}
+@keyframes fxg-sweep { to { transform: translate3d(101%, 0, 0); } }
+
+/* 3. Lightbox: the photo box grows from the tapped card (driven from JS), so the dialog's own entrance is switched off
+      and only the backdrop, caption and close button fade. */
+.lightbox.fxg-flip[open] { animation: none; }
+.lightbox.fxg-flip::backdrop { animation: fxg-fade .3s ease both; }
+.lightbox.fxg-flip .lb-cap, .lightbox.fxg-flip .lb-close, .lightbox.fxg-flip .lb-ref { animation: fxg-fade .28s ease .14s both; }
+.lightbox.fxg-out .lb-nav { animation: fxg-fade-out .1s ease both; }
+.lightbox.fxg-flip .lb-media { will-change: transform; }
+.lightbox.fxg-out::backdrop { animation: fxg-fade-out .3s ease both; }
+.lightbox.fxg-out .lb-cap, .lightbox.fxg-out .lb-close, .lightbox.fxg-out .lb-ref { animation: fxg-fade-out .16s ease both; }
+.lb-media img.fxg-ghost { position: absolute; inset: 0; z-index: 1; object-fit: cover; object-position: 50% 28%; pointer-events: none; transform: none; }
+@keyframes fxg-fade { from { opacity: 0; } }
+@keyframes fxg-fade-out { to { opacity: 0; } }
+
+/* 4. /portfolio grid: tiles below the fold open with an upward curtain. The classes are only ever set from JS. */
+.pf-tile.fxg-pre { clip-path: inset(100% 0 0 0 round 16px); }
+.pf-tile.fxg-pre img { transform: scale(1.07); }
+.pf-tile.fxg-pre.fxg-in { clip-path: inset(0 0 0 0 round 16px); transition: clip-path .75s cubic-bezier(.2, .7, .2, 1) var(--fxd, 0ms); }
+.pf-tile.fxg-pre.fxg-in img { transform: none; transition: transform 1.1s cubic-bezier(.2, .7, .2, 1) var(--fxd, 0ms); }
+
+@media (prefers-reduced-motion: reduce) {
+  .car-card.fxg-lit::after { display: none; }
+  .lightbox.fxg-flip[open], .lightbox.fxg-flip::backdrop, .lightbox.fxg-flip .lb-cap, .lightbox.fxg-flip .lb-close, .lightbox.fxg-flip .lb-ref { animation: none; }
+  .pf-tile.fxg-pre, .pf-tile.fxg-pre img { clip-path: none; transform: none; transition: none; }
+}
