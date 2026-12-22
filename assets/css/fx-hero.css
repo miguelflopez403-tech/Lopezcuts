@@ -65,8 +65,8 @@
 .fxh-face::after { content: ""; position: absolute; inset: 9%; border-radius: 50%; border: 1px solid rgb(215 178 99 / 50%); }
 .fxh-face.back::after { inset: 7.5%; border: 0; background: repeating-conic-gradient(from -1deg, rgb(226 196 122 / 80%) 0 2deg, transparent 2deg 10deg);
   -webkit-mask: radial-gradient(closest-side, transparent 84%, #000 86% 97%, transparent 99%); mask: radial-gradient(closest-side, transparent 84%, #000 86% 97%, transparent 99%); }
-.fxh-mark { position: absolute; left: 50%; top: 50%; height: 54%; width: auto; transform: translate(-50%, -50%); z-index: 1; }
-.fxh-face.back .fxh-mark { height: 46%; }
+.fxh-mark { position: absolute; left: 50%; top: 50%; height: 70%; width: auto; transform: translate(-50%, -48%); z-index: 1; }
+.fxh-face.back .fxh-mark { height: 60%; }
 /* light that slides across the face as it turns, and shade as it turns away */
 .fxh-lite { position: absolute; inset: 0 -60%; z-index: 2; background: linear-gradient(105deg, transparent 40%, rgb(255 244 214 / 20%) 50%, transparent 60%); }
 .fxh-shade { position: absolute; inset: 0; z-index: 2; background: #000; opacity: 0; }

@@ -1,5 +1,93 @@
 /* Lopez Cuts motion: gallery (loaded after site.css) */
 
+/* 1. Homepage portfolio stage. The strip sits on a full-width ink stage and runs edge to edge.
+      Anything with an fxg- class is added by fx-gallery.js; the stage itself is plain CSS. */
+#work { overflow-x: clip; }
+@supports not (overflow: clip) { #work { overflow-x: hidden; } }
+.gallery-car { --fxg-f: clamp(76px, 13.4vw, 196px); --fxg-lift: calc(var(--fxg-f) * .4); position: relative; isolation: isolate; padding: 30px 0 30px; margin-bottom: 44px; }
+.gallery-car::before, .gallery-car::after { content: ''; position: absolute; inset: 0 calc(50% - 50vw); pointer-events: none; }
+.gallery-car::before { z-index: -3; background: radial-gradient(120% 90% at 50% 58%, #14120e 0%, #0a0908 46%, var(--ink) 100%); }
+/* gold hairlines along the top and bottom of the stage */
+.gallery-car::after { z-index: -2; background:
+  linear-gradient(90deg, rgb(215 178 99 / 0%), rgb(215 178 99 / 70%) 22%, rgb(242 226 168 / 90%) 50%, rgb(215 178 99 / 70%) 78%, rgb(215 178 99 / 0%)) top / 100% 1px no-repeat,
+  linear-gradient(90deg, rgb(215 178 99 / 0%), rgb(215 178 99 / 45%) 22%, rgb(215 178 99 / 60%) 50%, rgb(215 178 99 / 45%) 78%, rgb(215 178 99 / 0%)) bottom / 100% 1px no-repeat; }
+.gallery-car.fxg-pre::after { clip-path: inset(0 50%); }
+.gallery-car.fxg-seen::after { animation: fxg-open 1.1s cubic-bezier(.3, 0, .2, 1) both; }
+@keyframes fxg-open { from { clip-path: inset(0 50%); } to { clip-path: inset(0 0); } }
+.gallery-car .car-track.glide { margin-inline: calc(50% - 50vw); }
+
+/* chips on ink; the active one is gold */
+.gallery-car .car-chips { position: relative; }
+.gallery-car .car-chip { background: transparent; border-color: var(--line-ink); color: var(--on-ink); }
+.gallery-car .car-chip small { color: var(--on-ink-muted); }
+.gallery-car .car-chip:hover { border-color: var(--gold); }
+.gallery-car .car-chip.on { background: var(--gold); border-color: var(--gold); color: #17130a; }
+.gallery-car .car-chip.on small { color: inherit; opacity: .72; }
+.gallery-car.fxg-on .car-chip { z-index: 1; }
+.gallery-car.fxg-on .car-chip.on { background: transparent; border-color: transparent; }
+.fxg-ind { position: absolute; left: 0; top: 0; z-index: 0; border-radius: 999px; background: linear-gradient(180deg, #ecd795 0%, var(--gold) 46%, #b98f3f 100%); transform-origin: 0 50%; pointer-events: none; will-change: transform; }
+
+/* ghost word behind the strip */
+.gallery-car.fxg-on .carousel { margin-top: var(--fxg-lift); }
+.fxg-word { position: absolute; z-index: -1; left: calc(50% - 50vw); width: 100vw; top: 0; height: 100%; overflow: hidden; pointer-events: none; transition: opacity .38s ease; }
+.fxg-word-up, .fxg-word-in { height: 100%; }
+.fxg-word-in { display: flex; width: max-content; will-change: transform; }
+/* a field of mini logo emblems, drifting slowly behind the photos (Miguel's pick, 2026-12-22) */
+.fxg-stripes { flex: none; display: block; height: 100%; background: url(../img/emblem-tile.svg) 0 0 / 132px 124px repeat; opacity: .2; }
+.fxg-pre .fxg-word { opacity: 0; }
+.fxg-swap .fxg-word, .fxg-swap .fxg-frame { opacity: 0; }
+
+/* ink veil that dims photos away from the centre (opacity set from JS) */
+.fxg-shade { position: absolute; inset: 0; z-index: 4; background: #070605; opacity: 0; pointer-events: none; }
+
+/* brackets on the centre photo */
+.fxg-frame { position: absolute; left: 50%; top: 2px; z-index: 1; pointer-events: none; will-change: transform; transition: opacity .38s ease; }
+.fxg-frame::before { content: ''; position: absolute; inset: -7px; border-radius: 20px; border: 1px solid rgb(215 178 99 / 22%); }
+.fxg-c { position: absolute; width: 30px; height: 30px; overflow: visible; fill: none; stroke: var(--gold-hi); stroke-width: 1.5; stroke-linecap: round; }
+.fxg-c.tl { top: -7px; left: -7px; }
+.fxg-c.tr { top: -7px; right: -7px; transform: scaleX(-1); }
+.fxg-c.br { bottom: -7px; right: -7px; transform: scale(-1); }
+.fxg-c.bl { bottom: -7px; left: -7px; transform: scaleY(-1); }
+.fxg-c path { stroke-dasharray: 1 0; }
+.fxg-pre .fxg-frame { opacity: 0; }
+.fxg-seen .fxg-frame::before { animation: fxg-fade .7s ease .5s both; }
+.fxg-seen .fxg-c path { animation: fxg-draw .7s cubic-bezier(.45, 0, .2, 1) .25s both; }
+.fxg-seen .fxg-c.tr path { animation-delay: .32s; } .fxg-seen .fxg-c.br path { animation-delay: .39s; } .fxg-seen .fxg-c.bl path { animation-delay: .46s; }
+@keyframes fxg-draw { from { stroke-dasharray: 0 1; stroke-dashoffset: -.5; } to { stroke-dasharray: 1 0; stroke-dashoffset: 0; } }
+/* the centre photo's counter picks up the gold */
+.gallery-car .car-cap small { transition: opacity .3s ease; }
+.car-card.fxg-focus .car-cap small { opacity: 1; color: var(--gold-hi); }
+
+/* position line under the strip */
+.fxg-pos { display: flex; align-items: center; gap: 18px; margin-top: 12px; height: 26px; }
+.fxg-read { flex: none; font: 400 1.5rem/1 var(--display); letter-spacing: .06em; color: var(--gold-hi); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fxg-read small { font-size: .95rem; color: var(--on-ink-muted); letter-spacing: .08em; }
+.fxg-line { position: relative; flex: 1; height: 11px; }
+.fxg-line::before { content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 1px; background: rgb(215 178 99 / 30%); transform-origin: 0 50%; }
+.fxg-ticks i { position: absolute; top: 3px; width: 1px; height: 5px; margin-left: -.5px; background: rgb(215 178 99 / 42%); }
+.fxg-mark { position: absolute; left: -1px; top: -1px; width: 3px; height: 13px; border-radius: 2px; background: var(--gold-hi); will-change: transform; }
+.fxg-pre .fxg-pos { opacity: 0; }
+.fxg-seen .fxg-pos { animation: fxg-fade .6s ease .3s both; }
+.fxg-seen .fxg-line::before { animation: fxg-grow .9s cubic-bezier(.3, 0, .2, 1) .3s both; }
+@keyframes fxg-grow { from { transform: scaleX(0); } }
+
+/* header: real totals from the chips */
+#work .sec-head { position: relative; }
+.fxg-tally { position: absolute; right: 0; bottom: .1em; margin: 0; display: flex; align-items: flex-end; gap: 20px; animation: fxg-fade .6s ease both; }
+.fxg-tally span { display: grid; justify-items: end; gap: 6px; }
+.fxg-tally b { font: 400 clamp(2rem, 3.6vw, 2.9rem)/.8 var(--display); letter-spacing: .03em; color: var(--text); font-variant-numeric: tabular-nums; }
+.fxg-tally small { font: 700 .7rem/1 var(--body); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+.fxg-tally i { width: 1px; align-self: stretch; background: linear-gradient(180deg, var(--gold), rgb(215 178 99 / 0%)); }
+@media (max-width: 600px) {
+  .gallery-car { padding: 22px 0 22px; margin-bottom: 34px; }
+  .fxg-tally { top: 0; bottom: auto; gap: 9px; align-items: center; height: calc(.78rem * 1.6); }
+  .fxg-tally span { display: block; }
+  .fxg-tally b { font: 700 .74rem/1 var(--body); letter-spacing: .12em; }
+  .fxg-tally small { font-size: .68rem; letter-spacing: .14em; }
+  .fxg-tally i { height: 10px; align-self: center; background: var(--gold); }
+  .fxg-pos { gap: 14px; margin-top: 8px; }
+}
+
 /* 2. Light pass: one soft diagonal highlight crosses the photo, then the layer is gone. */
 .car-card.fxg-lit::after {
   content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none;
@@ -29,7 +117,15 @@
 .pf-tile.fxg-pre.fxg-in img { transform: none; transition: transform 1.1s cubic-bezier(.2, .7, .2, 1) var(--fxd, 0ms); }
 
 @media (prefers-reduced-motion: reduce) {
+  .gallery-car.fxg-seen::after, .fxg-seen .fxg-frame::before, .fxg-seen .fxg-c path, .fxg-seen .fxg-pos, .fxg-seen .fxg-line::before, .fxg-tally { animation: none; }
+  .fxg-word, .fxg-frame, .gallery-car .car-cap small { transition: none; }
   .car-card.fxg-lit::after { display: none; }
   .lightbox.fxg-flip[open], .lightbox.fxg-flip::backdrop, .lightbox.fxg-flip .lb-cap, .lightbox.fxg-flip .lb-close, .lightbox.fxg-flip .lb-ref { animation: none; }
   .pf-tile.fxg-pre, .pf-tile.fxg-pre img { clip-path: none; transform: none; transition: none; }
+}
+
+/* Stepping through photos in the opened view: each one eases in instead of snapping. */
+@media (prefers-reduced-motion: no-preference) {
+  .lightbox[open] .lb-media > img:not(.fxg-ghost) { animation: fxg-step .32s cubic-bezier(.2, .7, .2, 1) both; }
+  @keyframes fxg-step { from { opacity: 0; transform: scale(1.012); } }
 }
