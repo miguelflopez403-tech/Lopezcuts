@@ -65,6 +65,7 @@
   function friendly(err) {
     if (!err) return new ApiError('Something went wrong. Try again.');
     const m = err.message || String(err);
+    if (err.code === '23P01' || /appointments_no_overlap|conflicting key value violates exclusion/i.test(m)) return new ApiError('That overlaps another booking.', 'overlap');
     if (/permission denied|row-level security|42501/i.test(m + (err.code || ''))) return new ApiError('Your account doesn\'t have access to that.', 'forbidden');
     if (/not been invited|Database error saving new user/i.test(m)) return new ApiError('That email hasn\'t been invited. Ask the owner to add you under Settings → Team.', 'not_invited');
     if (/Failed to fetch|NetworkError/i.test(m)) return new ApiError('Can\'t reach the server. Check your connection and try again.', 'network');
@@ -660,7 +661,8 @@
         if (table === 'profiles' && r.id === me().id && ('role' in patch || 'active' in patch)) throw new ApiError('You can\'t change your own role or access.');
         if (table === 'appointments' && (patch.starts_at || patch.status)) {
           const next = { ...r, ...patch };
-          if (['booked', 'confirmed'].includes(next.status) && db.appointments.some(a => a.id !== r.id && a.staff_id === next.staff_id && ['booked', 'confirmed'].includes(a.status) && overlaps(+new Date(a.starts_at), +new Date(a.ends_at), +new Date(next.starts_at), +new Date(next.ends_at)))) throw new ApiError('That overlaps another booking.');
+          // same as appointments_no_overlap: cuts the owner placed on purpose (overlap_ok) are left out of the check
+          if (['booked', 'confirmed'].includes(next.status) && !next.overlap_ok && db.appointments.some(a => a.id !== r.id && a.staff_id === next.staff_id && ['booked', 'confirmed'].includes(a.status) && !a.overlap_ok && overlaps(+new Date(a.starts_at), +new Date(a.ends_at), +new Date(next.starts_at), +new Date(next.ends_at)))) throw new ApiError('That overlaps another booking.', 'overlap');
         }
         const before = { ...r };
         Object.assign(r, patch);
