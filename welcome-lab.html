@@ -8,39 +8,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700&family=Bebas+Neue&display=swap" rel="stylesheet">
 <style>
-  :root { --gold: #d7b263; --gold-hi: #f2e2a8; --ink: #050505; --muted: #a59d8c; }
   * { box-sizing: border-box; }
-  html { background: var(--ink); }
-  body { margin: 0; color: #f3efe6; font: 400 1rem/1.5 Archivo, system-ui, sans-serif; background: radial-gradient(120% 80% at 50% 0%, #14110b 0%, #050505 60%); min-height: 100dvh; }
-  header { padding: clamp(20px, 4vw, 40px) clamp(18px, 4vw, 48px) 8px; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
-  h1 { margin: 0; font: 400 clamp(2.2rem, 6vw, 3.6rem)/.95 "Bebas Neue", Archivo, sans-serif; letter-spacing: .03em; }
-  h1 span { color: var(--gold); }
-  header p { margin: 6px 0 0; color: var(--muted); max-width: 46ch; }
-  button { font: 600 .9rem/1 Archivo, sans-serif; color: #17130a; background: var(--gold); border: 0; border-radius: 999px; padding: .8em 1.3em; cursor: pointer; }
-  main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(10px, 1.6vw, 22px); padding: clamp(12px, 2vw, 24px) clamp(18px, 4vw, 48px) 48px; }
-  figure { margin: 0; border: 1px solid rgb(215 178 99 / 22%); border-radius: 22px; background: #000; overflow: hidden; display: flex; flex-direction: column; }
-  .stage { position: relative; height: min(74dvh, 820px); min-height: 440px; }
+  html, body { margin: 0; height: 100%; background: #000; }
+  .stage { position: relative; height: 100dvh; min-height: 480px; }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  figcaption { padding: 14px 18px 18px; border-top: 1px solid rgb(215 178 99 / 16%); }
-  figcaption b { display: block; font: 400 1.7rem/1 "Bebas Neue", Archivo, sans-serif; letter-spacing: .05em; color: var(--gold-hi); }
-  figcaption b i { font-style: normal; color: var(--gold); margin-right: .35em; }
-  figcaption span { color: var(--muted); font-size: .92rem; }
-  main.one { grid-template-columns: minmax(0, 760px); justify-content: center; } main.one .stage { height: min(80dvh, 900px); }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; } .stage { height: 78dvh; } }
+  button { position: fixed; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); min-height: 44px; font: 600 .85rem/1 Archivo, system-ui, sans-serif; color: #cfc6b4; background: none; border: 0; padding: 0 .6em; cursor: pointer; }
+  button:hover, button:focus-visible { color: #fff; }
 </style>
 </head>
 <body>
-<header>
-  <div>
-    <h1>Welcome: <span>chair, cape and pole</span></h1>
-    <p>Drag the chair sideways to spin it. Nothing here is on the live site.</p>
-  </div>
-  <button type="button" data-replay>Replay the entrance</button>
-</header>
-<main class="one">
-  <figure><div class="stage" data-pole="welcome"><canvas role="img" aria-label="A black barber chair turns to face you, a cape is thrown over it, a Welcome sign lowers in and a small gold barber pole turns beside it"></canvas></div>
-    <figcaption><b><i>7</i>Welcome</b><span>The chair turns to face you, the cape is flicked out and settles, the sign lowers in, and a small pole turns beside it.</span></figcaption></figure>
-</main>
+<main class="stage" data-pole="welcome"><canvas role="img" aria-label="A barber pole lights up beside a black barber chair, the chair turns to face you, a black cape settles over it and the word Welcome fades in"></canvas></main>
+<button type="button" data-replay>Replay</button>
 <script src="assets/js/lab/pole-lab.js" defer></script>
 </body>
 </html>

@@ -78,33 +78,34 @@ function showroomKit(ctx) {
 }
 
 // The barber chair as a kit: mostly black, with quiet gold only on the arms, the stitching and a few edges.
-function chairKit(ctx) {
-  const quiet = ctx.mat(new THREE.MeshStandardMaterial({ color: QUIET, metalness: 1, roughness: .34, side: THREE.DoubleSide }));
+function chairKit(ctx, plain = false) {
+  const quiet = ctx.mat(new THREE.MeshStandardMaterial({ color: plain ? 0x1c1b1a : QUIET, metalness: 1, roughness: plain ? .24 : .34, side: THREE.DoubleSide }));
   const ebony = ctx.mat(new THREE.MeshStandardMaterial({ color: 0x0b0b0b, metalness: .85, roughness: .26, side: THREE.DoubleSide }));
   const chrome = ctx.mat(new THREE.MeshStandardMaterial({ color: 0x2b2b2d, metalness: 1, roughness: .16 }));
   const leather = ctx.mat(new THREE.MeshStandardMaterial({ color: 0x090908, metalness: 0, roughness: .6 }));
   // cape cloth: black with faint pinstripes running down its length
   const sc = document.createElement('canvas'); sc.width = 256; sc.height = 8; const sx = sc.getContext('2d'); sx.fillStyle = '#0a0909'; sx.fillRect(0, 0, 256, 8); sx.fillStyle = '#75653f'; for (let i = 0; i < 16; i++) sx.fillRect(i * 16 + 7, 0, 1.5, 8);
   const st = new THREE.CanvasTexture(sc); st.wrapS = st.wrapT = THREE.RepeatWrapping; st.colorSpace = THREE.SRGBColorSpace; st.anisotropy = 8;
-  const cloth = ctx.mat(new THREE.MeshStandardMaterial({ map: st, metalness: .1, roughness: .56, side: THREE.DoubleSide }));
+  const cloth = ctx.mat(plain ? new THREE.MeshStandardMaterial({ color: 0x1f1d1b, metalness: .15, roughness: .45, side: THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ map: st, metalness: .1, roughness: .56, side: THREE.DoubleSide }));
   const rb = (w, h, d, r, m) => new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 5, r), m);
   const rod = (a, b, r, m) => { const v = new THREE.Vector3().subVectors(b, a), c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, v.length(), 20), m); c.position.copy(a).addScaledVector(v, .5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()); return c; };
   const P = (x, y, z) => new THREE.Vector3(x, y, z);
   // where the cape ends up: over the top of the back, down its front, across the seat and off the front edge
-  const lay = new THREE.CatmullRomCurve3([P(0, 3.5, -1.72), P(0, 4.6, -1.6), P(0, 4.98, -1.32), P(0, 4.8, -1.0), P(0, 3.6, -.78), P(0, 2.42, -.6), P(0, 2.26, -.2), P(0, 2.26, .95), P(0, 2.14, 1.19), P(0, 1.7, 1.27), P(0, 1.38, 1.29)], false, 'catmullrom', .35);
-  const SU = 26, SV = 48, cg = new THREE.PlaneGeometry(1, 1, SU, SV), cp = cg.attributes.position, rest = new Float32Array(cp.count * 3), uv = cg.attributes.uv;
+  const lay = new THREE.CatmullRomCurve3([P(0, 3.5, -1.72), P(0, 4.6, -1.6), P(0, 4.98, -1.32), P(0, 4.8, -1.0), P(0, 3.6, -.78), P(0, 2.42, -.6), P(0, 2.26, -.2), P(0, 2.26, .95), ...(plain ? [P(0, 2.17, 1.24), P(0, 1.84, 1.5), P(0, 1.5, 1.78), P(0, 1.27, 1.92)] : [P(0, 2.14, 1.19), P(0, 1.7, 1.27), P(0, 1.38, 1.29)])], false, 'catmullrom', .35);
+  const SU = plain ? 56 : 26, SV = plain ? 72 : 48, cg = new THREE.PlaneGeometry(1, 1, SU, SV), cp = cg.attributes.position, rest = new Float32Array(cp.count * 3), uv = cg.attributes.uv;
   for (let i = 0; i < cp.count; i++) { const u = uv.getX(i) * 2 - 1, v = 1 - uv.getY(i), q = lay.getPoint(v), a = Math.abs(u) * CAPE_HALF, edge = v < .5 ? 1.06 : 1.2, over = Math.max(0, a - edge), hang = Math.max(over, v > .8 ? (v - .8) * 2 : 0);
-    rest[i * 3] = Math.sign(u) * (Math.min(a, edge) + over * .22) + Math.sin(v * 21 + u * 5) * .03 * hang; rest[i * 3 + 1] = Math.max(.42, q.y - over * 1.05); rest[i * 3 + 2] = q.z + Math.sin(a * 9 + v * 6) * .05 * hang; }
+    rest[i * 3] = Math.sign(u) * (Math.min(a, edge) + over * .22) + Math.sin(v * 21 + u * 5) * .03 * hang; rest[i * 3 + 1] = Math.max(.42, q.y - over * (plain ? 1.05 - .75 * smooth((v - .66) / .3) : 1.05)); rest[i * 3 + 2] = q.z + Math.sin(a * 9 + v * 6) * .05 * hang;
+    if (plain) { const f = smooth((v - .74) / .26); rest[i * 3 + 2] += (Math.sin(u * 10.5 + .6) * .06 + Math.sin(u * 17) * .025) * f + .03 * f; const b = Math.sin(Math.min(1, Math.max(0, (v - .3) / .36)) * Math.PI); rest[i * 3 + 2] += (.05 + Math.sin(u * 7 + v * 5) * .045 + Math.sin(u * 13 - v * 4) * .018) * b; } } // soft folds where it hangs
   return { build() { const g = new THREE.Group(), turn = new THREE.Group(); g.add(turn);
     // round base and the hydraulic column (these stay put)
     g.add(new THREE.Mesh(new THREE.LatheGeometry([V2(0, 0), V2(1.55, 0), V2(1.62, .05), V2(1.6, .12), V2(1.1, .2), V2(.6, .3), V2(.42, .5), V2(.4, .62), V2(0, .62)], 72), ebony));
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.61, .03, 10, 96), quiet); rim.rotation.x = Math.PI / 2; rim.position.y = .085; g.add(rim);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.61, .03, 10, 96), quiet); rim.rotation.x = Math.PI / 2; rim.position.y = .085; if (!plain) g.add(rim);
     g.add(new THREE.Mesh(new THREE.CylinderGeometry(.27, .27, 1.0, 40), chrome).translateY(1.05), new THREE.Mesh(new THREE.LatheGeometry([V2(0, 1.5), V2(.5, 1.5), V2(.62, 1.56), V2(.9, 1.66), V2(.9, 1.72), V2(0, 1.72)], 48), ebony));
     // seat and back: leather pads on black frames, with thin stitched lines
     turn.add(rb(2.44, .2, 2.24, .08, ebony).translateY(1.82), rb(2.3, .46, 2.1, .2, leather).translateY(2.02));
     const back = new THREE.Group(); back.position.set(0, 2.2, -1.02); back.rotation.x = -.16; turn.add(back);
     back.add(rb(2.2, 2.56, .3, .12, ebony).translateY(1.3).translateZ(-.1), rb(2.02, 2.4, .42, .2, leather).translateY(1.3).translateZ(.06));
-    for (const y of [.78, 1.3, 1.82]) back.add(rb(1.9, .022, .05, .01, quiet).translateY(y).translateZ(.262));
+    if (!plain) for (const y of [.78, 1.3, 1.82]) back.add(rb(1.9, .022, .05, .01, quiet).translateY(y).translateZ(.262));
     back.add(rod(P(-.32, 2.5, -.08), P(-.32, 3.0, -.08), .05, chrome), rod(P(.32, 2.5, -.08), P(.32, 3.0, -.08), .05, chrome), rb(1.24, .5, .4, .2, leather).translateY(3.12).translateZ(-.02));
     // arms: a quiet gold loop each side with a leather pad on top
     for (const sgn of [-1, 1]) { const x = sgn * 1.36, c = new THREE.CatmullRomCurve3([P(x, 1.86, .95), P(x, 2.5, 1.12), P(x, 2.86, .8), P(x, 2.86, -.5), P(x, 2.6, -.95), P(x, 1.9, -.9)]);
@@ -112,11 +113,33 @@ function chairKit(ctx) {
     // footrest: two arms down to a ridged plate
     for (const sgn of [-1, 1]) turn.add(rod(P(sgn * .62, 1.78, 1.0), P(sgn * .62, .98, 2.0), .055, chrome));
     const plate = rb(1.7, .1, .62, .045, ebony); plate.position.set(0, .95, 2.08); plate.rotation.x = .5; turn.add(plate);
-    for (let i = -2; i <= 2; i++) { const r = rb(1.5, .03, .035, .012, quiet); r.position.set(0, .95 + .05 + i * .055, 2.08 + .03 - i * .1); r.rotation.x = .5; turn.add(r); }
+    if (!plain) for (let i = -2; i <= 2; i++) { const r = rb(1.5, .03, .035, .012, quiet); r.position.set(0, .95 + .05 + i * .055, 2.08 + .03 - i * .1); r.rotation.x = .5; turn.add(r); }
     const cape = new THREE.Mesh(cg.clone(), cloth); cape.frustumCulled = false; cape.visible = false; turn.add(cape);
     return { g, turn, cape, rest }; } };
 }
 const CAPE_HALF = 1.62;
+
+// The pole as a light: a slim frosted tube lit from inside, one soft stripe turning through it, plain black caps.
+function lampKit(ctx) {
+  const cap = ctx.mat(new THREE.MeshStandardMaterial({ color: 0x141312, metalness: 1, roughness: .3 }));
+  const tube = new THREE.ShaderMaterial({ uniforms: { power: { value: 0 }, phase: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vN, vV; void main() { vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }',
+    fragmentShader: `varying vec2 vUv; varying vec3 vN, vV; uniform float power, phase;
+      void main() { float f = max(0., dot(normalize(vN), normalize(vV))), q = fract(vUv.x * 2. + vUv.y * 5. - phase), d = abs(q - .5) * 2.;
+        float s = smoothstep(.36, .52, d), ends = smoothstep(0., .05, vUv.y) * smoothstep(1., .95, vUv.y);
+        vec3 lit = mix(vec3(.80, .62, .36), vec3(1., .93, .79), pow(f, .8)), dim = vec3(.20, .145, .075) * (.35 + .65 * f);
+        gl_FragColor = vec4(mix(dim, lit, s) * (.72 + .28 * ends) * power, 1.); }` });
+  // a faint wash of light on the wall behind it
+  const hc = document.createElement('canvas'); hc.width = hc.height = 128; const hx = hc.getContext('2d'), hg = hx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (let i = 0; i <= 10; i++) { const k = 1 - i / 10; hg.addColorStop(i / 10, `rgba(255,222,165,${(k * k * (3 - 2 * k) * .5).toFixed(3)})`); } hx.fillStyle = hg; hx.fillRect(0, 0, 128, 128);
+  const wash = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(hc), transparent: true, opacity: 0, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
+  return { build(len, r) { const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 64, 1, true), tube));
+    for (const e of [-1, 1]) { const c = new THREE.Mesh(new THREE.LatheGeometry([V2(0, .3), V2(r * .55, .29), V2(r * .95, .22), V2(r * 1.12, .12), V2(r * 1.12, -.03), V2(0, -.03)].reverse(), 64), cap); c.position.y = e * len / 2; if (e < 0) c.rotation.x = Math.PI; g.add(c); }
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(5, len * 1.9), wash); w.position.z = -1.6; g.add(w);
+    const lights = [-.3, .3].map(k => { const l = new THREE.PointLight(0xffdca6, 0, 0, 1.6); l.position.set(-.1, len * k, .5); g.add(l); return l; });
+    return { g, set(power, phase) { tube.uniforms.power.value = power; tube.uniforms.phase.value = phase; wash.opacity = .42 * power; for (const l of lights) l.intensity = 26 * power; } }; } };
+}
 
 // The throw, the way a barber does it: held by the top edge at the head of the chair, flicked out so it opens forward
 // in one wave, then left to float down on its own air and settle. `s` runs 0 to 1 over the throw, and past 1 while it settles.
@@ -181,22 +204,18 @@ const MODELS = {
   },
   // 4. The chair on its own: it turns to face you, then the cape is thrown over it.
   chair(ctx) { const k = chairKit(ctx); return ctx.assemble(() => { const c = k.build(); return { g: c.g, spin: [c.turn], cape: c.cape, rest: c.rest }; }, { mirror: .3, floor: 0 }); },
-  // 7. Welcome: the chair and cape, a small Welcome sign hung above, and a small pole 1 standing beside it.
+  // 7. Welcome: a plain black chair and cape, lit by the pole. The word is the only other thing there.
   welcome(ctx) {
-    const ck = chairKit(ctx), pk = showroomKit(ctx), poleClip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); pk.mats.forEach(m => { m.clippingPlanes = [poleClip]; });
-    const board = ctx.mat(new THREE.MeshStandardMaterial({ color: 0x090909, metalness: .7, roughness: .3 })), trim = ctx.mat(new THREE.MeshStandardMaterial({ color: QUIET, metalness: 1, roughness: .34 }));
+    const ck = chairKit(ctx, true), lk = lampKit(ctx);
     const wc = document.createElement('canvas'); wc.width = 1024; wc.height = 256; const wt = new THREE.CanvasTexture(wc); wt.colorSpace = THREE.SRGBColorSpace; wt.anisotropy = 8;
-    const letter = () => { const x = wc.getContext('2d'); x.clearRect(0, 0, 1024, 256); x.font = '400 178px "Bebas Neue", Archivo, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; if ('letterSpacing' in x) x.letterSpacing = '30px';
-      const gr = x.createLinearGradient(0, 50, 0, 210); gr.addColorStop(0, '#e2cc98'); gr.addColorStop(.55, '#bd9c5e'); gr.addColorStop(1, '#9c7d44'); x.fillStyle = gr; x.fillText('WELCOME', 527, 136); wt.needsUpdate = true; };
-    letter(); document.fonts?.load('178px "Bebas Neue"').then(letter).catch(() => {});
-    const words = ctx.mat(new THREE.MeshBasicMaterial({ map: wt, transparent: true, toneMapped: false, depthWrite: false }));
-    const S = .4;
-    return ctx.assemble(() => { const g = new THREE.Group(), c = ck.build(); c.g.position.x = -.6; g.add(c.g);
-      const p = pk.build(); p.g.scale.setScalar(S); p.g.position.set(2.2, -FLOOR * S, -.5); g.add(p.g);
-      const sign = new THREE.Group(); sign.position.set(-.6, 6.55, -.6); g.add(sign);
-      sign.add(new THREE.Mesh(new RoundedBoxGeometry(3.1, .92, .07, 4, .035), trim).translateZ(-.02), new THREE.Mesh(new RoundedBoxGeometry(3.02, .84, .09, 4, .035), board), new THREE.Mesh(new THREE.PlaneGeometry(2.7, .675), words).translateZ(.052));
-      for (const sx of [-1.25, 1.25]) sign.add(new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, 4, 8), trim).translateX(sx).translateY(2.44));
-      return { g, spin: [c.turn], cape: c.cape, rest: c.rest, pole: p, sign, poleClip }; }, { mirror: .2, floor: 0 });
+    const letter = () => { const x = wc.getContext('2d'); x.clearRect(0, 0, 1024, 256); x.font = '400 190px "Bebas Neue", Archivo, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; if ('letterSpacing' in x) x.letterSpacing = '34px'; x.fillStyle = '#f1e6cf'; x.fillText('WELCOME', 529, 136); wt.needsUpdate = true; };
+    letter(); document.fonts?.load('190px "Bebas Neue"').then(letter).catch(() => {});
+    const words = new THREE.MeshBasicMaterial({ map: wt, transparent: true, opacity: 0, toneMapped: false, depthWrite: false });
+    return ctx.assemble(() => { const g = new THREE.Group(), c = ck.build(); g.add(c.g);
+      const lamp = lk.build(4.5, .27); lamp.g.position.set(2.5, 4.1, -.5); g.add(lamp.g);
+      const word = new THREE.Mesh(new THREE.PlaneGeometry(3.5, .875), words); word.position.set(0, 6.5, -.6); g.add(word);
+      const rim = new THREE.DirectionalLight(0xf3efe8, 1.5); rim.position.set(-6, 6, -4); g.add(rim); // a thin edge of light on the dark side
+      return { g, spin: [c.turn], cape: c.cape, rest: c.rest, lamp, word }; }, { floor: 0 });
   },
   // 5. Shears: tall gold shears with the purple stone at the pivot. They open slowly, snip, and drop a few clippings.
   shears(ctx) {
@@ -252,13 +271,10 @@ const MODELS = {
 const BEHAVE = {
   chair: { bounds: { top: 5.6, floor: 0, wide: 6.0, pad: 2.6, drop: .2, lift: 2.6, motion: 'face', build: false, start: Math.PI * 1.08, sway: .12 },
     tick(parts, t, boost, intro) { throwCape(parts, t, (intro - 1.3) / 2.6); } },
-  welcome: { bounds: { top: 7.25, floor: 0, wide: 6.1, pad: 1.7, drop: .15, lift: 2.5, cx: .3, motion: 'face', build: false, start: Math.PI * 1.08, sway: .1 },
-    tick(parts, t, boost, intro, dt, shared) { throwCape(parts, t, (intro - 1.3) / 2.6);
-      shared.pa = (shared.pa || 0) + dt * .42 * (1 + boost * 1.6);
-      const S = .4, pb = intro > 50 ? 1 : smooth((intro - .3) / 2.2), line = (CROWN - FLOOR) * S + .1 - ((CROWN - FLOOR) * S + .2) * pb;   // the small pole builds from the top down
-      const x = Math.min(1, Math.max(0, (intro - 3.6) / 1.3)), drop = 1 - Math.pow(1 - x, 3);                  // the sign lowers in last
-      parts.forEach((m, k) => { m.poleClip.constant = -line; for (const o of m.pole.spin) o.rotation.y = shared.pa; if (k) m.pole.g.visible = pb >= 1;
-        m.sign.visible = x > 0; m.sign.position.y = 6.55 + (1 - drop) * 1.7; m.sign.rotation.z = Math.sin(t * .7) * .012 + (1 - drop) * .05 * Math.sin(x * 9); }); } },
+  welcome: { bounds: { top: 6.95, floor: 0, wide: 6.0, pad: 1.5, drop: 0, lift: 1.7, cx: .45, motion: 'face', build: false, start: Math.PI * .8, sway: .05, face: .34, env: .26, key: .22, drift: .04 },
+    tick(parts, t, boost, intro, dt, shared) { throwCape(parts, t, (intro - 2) / 3);   // light on, chair comes round, cape, then the word
+      shared.pa = (shared.pa || 0) + dt * .16 * (1 + boost); const on = smooth(intro / 1.8), w = smooth((intro - 4.3) / 1.4);
+      for (const m of parts) { m.lamp.set(on, shared.pa); m.word.material.opacity = w; m.word.position.y = 6.5 - (1 - w) * .14; } } },
   shears: { bounds: { top: 4.5, floor: -4.4, wide: 4.6, pad: 1.4, drop: 0, lift: 0, motion: 'face', sway: .5 },
     tick(parts, t, boost, intro, dt, shared) { // a slow open, a quick snip; faster while the page scrolls
       shared.ph = (shared.ph || 0) + dt * (1 + boost * 1.5) / 3.4; const f = shared.ph % 1, open = f < .72 ? smooth(f / .72) : f < .8 ? 1 - smooth((f - .72) / .08) : 0, ang = .03 + open * .3;
@@ -291,7 +307,7 @@ function create(el, kind) {
         const sheet = new THREE.Mesh(new THREE.PlaneGeometry(40, 7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false, toneMapped: false })); sheet.position.set(0, floor - 3.5, 4); sheet.renderOrder = 5; scene.add(sheet); }
       return out; } };
   const model = MODELS[kind](ctx), beh = BEHAVE[kind], shared = { rest: null };
-  const B = Object.assign({ top: CROWN, floor: FLOOR, wide: 4.6, pad: 3.4, drop: .75, lift: 1.6, motion: 'turn', build: true, start: 0, sway: 0, cx: 0 }, beh && beh.bounds);
+  const B = Object.assign({ top: CROWN, floor: FLOOR, wide: 4.6, pad: 3.4, drop: .75, lift: 1.6, motion: 'turn', build: true, start: 0, sway: 0, cx: 0, face: 0, env: 1, key: 1.6, drift: .18 }, beh && beh.bounds); scene.environmentIntensity = B.env; key.intensity = B.key;
 
   let W = 0, H = 0;
   const size = () => { const r = el.getBoundingClientRect(); if (!r.width || !r.height) return; W = r.width; H = r.height; renderer.setSize(W, H, false); cam.aspect = W / H;
@@ -306,13 +322,13 @@ function create(el, kind) {
     if (!reduce) { if (intro < 0) { if (dt && visible) intro = 0; } else intro += dt; t += dt;
       gBoost *= Math.exp(-dt * 1.1); boost += (gBoost - boost) * (1 - Math.exp(-dt * 2.5));
       if (B.motion === 'face') { // comes round to face you, sways a little, and swings back after a spin
-        if (!drag && intro >= 0) { const goal = Math.round(spin / TAU) * TAU + Math.sin(t * .5) * B.sway * smooth((intro - 2) / 2); vel += ((goal - spin) * 5.5 - vel * 3.4 + boost * 2.2) * dt; }
+        if (!drag && intro >= 0) { const goal = Math.round((spin - B.face) / TAU) * TAU + B.face + Math.sin(t * .5) * B.sway * smooth((intro - 2) / 2); vel += ((goal - spin) * 5.5 - vel * 3.4 + boost * 2.2) * dt; }
         if (intro >= 0) spin += vel * dt; if (drag) vel *= Math.exp(-dt * 2); }
       else { if (!drag) vel += (BASE - vel) * (1 - Math.exp(-dt * .9)); spin += (vel + BASE * boost * 1.6) * dt; } }
     const p = B.build ? smooth(intro / 2) : 1, line = B.top + .3 - (B.top + .3 - B.floor + .1) * p; clip.constant = -line; clipM.constant = B.floor * 2 - line;
     renderer.toneMappingExposure = .5 + .55 * smooth((intro - .2) / 2);
     for (const o of model.spin) o.rotation.y = spin;
-    scene.environmentRotation.y = t * .18; // the room lights drift round, so reflections travel across the metal
+    scene.environmentRotation.y = t * B.drift; // the room lights drift round, so reflections travel across the metal
     model.tick?.(t, boost); beh?.tick(model.parts, t, boost, intro, dt, shared); renderer.render(scene, cam);
   }
   const loop = now => { raf = 0; const dt = Math.min(.05, (now - (last || now)) / 1000); last = now; draw(dt); if (visible && !document.hidden && !reduce) raf = requestAnimationFrame(loop); else last = 0; };
