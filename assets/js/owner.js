@@ -168,7 +168,7 @@
       const lu = await lockedUntil(); if (lu) { await LC.auth.signOut().catch(() => { }); return showLocked(lu); }
       const prof = await LC.auth.profile();
       // No profile but the sign-in is still saved on this device: the connection dropped, so wait instead of asking for the password.
-      if (!prof) return (await stillSignedIn()) ? showReconnect() : showLogin();
+      if (!prof) { if (await stillSignedIn()) return showReconnect(); if (auth.hidden || !$('#lgEmail')) showLogin(); return; } // keep a sign-in card that is already up, with its message
       if (!prof.role || prof.active === false) return showNoAccess(prof);
       ME = prof;
       if (prof.role !== 'employee') {
