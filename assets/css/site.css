@@ -454,10 +454,10 @@ dialog::backdrop { background: rgb(8 7 6 / 74%); }
 
 
 /* ---------- Logo + metallic gold (matches the Lopez Cuts logo) ---------- */
-.brand-logo { height: 34px; width: auto; display: block; }
+.brand-logo { height: 42px; width: auto; display: block; }
 .brand-word { background: var(--gold-grad); -webkit-background-clip: text; background-clip: text; color: transparent; white-space: nowrap; }
 .foot-logo { display: inline-block; }
-.foot-logo img { width: min(240px, 70vw); height: auto; display: block; }
+.foot-logo img { width: min(290px, 76vw); height: auto; display: block; }
 .hero-title .gold > span, .big, .hero-facts b, .stat-n {
   background: var(--gold-sheen); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
   animation: sheen 6s ease-in-out infinite;
@@ -466,7 +466,7 @@ dialog::backdrop { background: rgb(8 7 6 / 74%); }
 @keyframes sheen { 0%, 100% { background-position: 100% 0; } 50% { background-position: 0 0; } }
 .step-n { background: var(--gold-grad); }
 .pole-cap { background: linear-gradient(90deg, #6e5426, #f1e3a3 40%, #a8843c 75%, #4d3b19); }
-@media (max-width: 420px) { .brand-logo { height: 28px; } .brand { font-size: 1.05rem; } }
+@media (max-width: 420px) { .brand-logo { height: 35px; } .brand { font-size: 1.05rem; } }
 @media (prefers-reduced-motion: reduce) { .gold-band, .hero-title .gold > span, .big, .hero-facts b, .stat-n { animation: none; } }
 
 /* Portfolio boxes: photo count + lightbox arrows */

@@ -419,9 +419,9 @@ dialog::backdrop { background: rgb(8 7 6 / 55%); backdrop-filter: blur(3px); }
 
 
 /* ---------- Lopez Cuts logo ---------- */
-.auth-logo { width: 150px; height: auto; display: block; }
+.auth-logo { width: 180px; height: auto; display: block; }
 .auth-brand { justify-content: space-between; }
-.side-logo { height: 34px; width: auto; display: block; }
+.side-logo { height: 42px; width: auto; display: block; }
 .side-word { font: 700 1.15rem/1 'Cinzel', Georgia, serif; letter-spacing: .06em; background: var(--gold-grad); -webkit-background-clip: text; background-clip: text; color: transparent; white-space: nowrap; }
 .avatar { background: var(--gold-grad); }
 

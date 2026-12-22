@@ -33,7 +33,7 @@
 .fxg-word-up, .fxg-word-in { height: 100%; }
 .fxg-word-in { display: flex; width: max-content; will-change: transform; }
 /* a field of mini logo emblems, drifting slowly behind the photos (Miguel's pick, 2026-12-22) */
-.fxg-stripes { flex: none; display: block; height: 100%; background: url(../img/emblem-tile.svg) 0 0 / 132px 124px repeat; opacity: .2; }
+.fxg-stripes { flex: none; display: block; height: 100%; background: url(../img/emblem-tile.svg?v=2) 0 0 / 132px 124px repeat; opacity: .2; }
 .fxg-pre .fxg-word { opacity: 0; }
 .fxg-swap .fxg-word, .fxg-swap .fxg-frame { opacity: 0; }
 
