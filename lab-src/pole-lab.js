@@ -4,6 +4,7 @@
 // Build: npx esbuild lab-src/pole-lab.js --bundle --minify --format=iife --outfile=assets/js/lab/pole-lab.js
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const TAU = Math.PI * 2;
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -110,6 +111,115 @@ const MODELS = {
       const gl = globe(gold, bright); g.add(gl); spin.push(gl);
       return { g, spin }; }, { mirror: .42 });
   },
+  // 4. Welcome chair: a black and gold barber chair turns round to face you, then a pinstripe cape is thrown over it.
+  chair(ctx) {
+    const gold = ctx.mat(new THREE.MeshStandardMaterial({ color: GOLD, metalness: 1, roughness: .22, side: THREE.DoubleSide }));
+    const bright = ctx.mat(new THREE.MeshStandardMaterial({ color: GOLD_PALE, metalness: 1, roughness: .14 }));
+    const leather = ctx.mat(new THREE.MeshStandardMaterial({ color: 0x0d0c0a, metalness: 0, roughness: .44 }));
+    // cape cloth: black with fine gold pinstripes running down its length
+    const sc = document.createElement('canvas'); sc.width = 256; sc.height = 8; const sx = sc.getContext('2d'); sx.fillStyle = '#0b0a09'; sx.fillRect(0, 0, 256, 8); sx.fillStyle = '#d8b062'; for (let i = 0; i < 16; i++) sx.fillRect(i * 16 + 7, 0, 2, 8);
+    const st = new THREE.CanvasTexture(sc); st.wrapS = st.wrapT = THREE.RepeatWrapping; st.colorSpace = THREE.SRGBColorSpace; st.anisotropy = 8;
+    const cloth = ctx.mat(new THREE.MeshStandardMaterial({ map: st, metalness: .15, roughness: .5, side: THREE.DoubleSide }));
+    const rb = (w, h, d, r, m) => new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 5, r), m);
+    const rod = (a, b, r, m) => { const v = new THREE.Vector3().subVectors(b, a), c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, v.length(), 20), m); c.position.copy(a).addScaledVector(v, .5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()); return c; };
+    const P = (x, y, z) => new THREE.Vector3(x, y, z);
+    // where the cape ends up: over the top of the back, down its front, across the seat and off the front edge
+    const lay = new THREE.CatmullRomCurve3([P(0, 3.5, -1.72), P(0, 4.6, -1.6), P(0, 4.98, -1.32), P(0, 4.8, -1.0), P(0, 3.6, -.78), P(0, 2.42, -.6), P(0, 2.26, -.2), P(0, 2.26, .95), P(0, 2.14, 1.19), P(0, 1.7, 1.27), P(0, 1.38, 1.29)], false, 'catmullrom', .35);
+    const SU = 26, SV = 44, HALF = 1.62, cg = new THREE.PlaneGeometry(1, 1, SU, SV), cp = cg.attributes.position, rest = new Float32Array(cp.count * 3), uv = cg.attributes.uv;
+    for (let i = 0; i < cp.count; i++) { const u = uv.getX(i) * 2 - 1, v = 1 - uv.getY(i), q = lay.getPoint(v), a = Math.abs(u) * HALF, edge = v < .5 ? 1.06 : 1.2, over = Math.max(0, a - edge), hang = Math.max(over, v > .8 ? (v - .8) * 2 : 0);
+      rest[i * 3] = Math.sign(u) * (Math.min(a, edge) + over * .22) + Math.sin(v * 21 + u * 5) * .03 * hang; rest[i * 3 + 1] = Math.max(.42, q.y - over * 1.05 - Math.cos(a * 1.4) * .0); rest[i * 3 + 2] = q.z + Math.sin(a * 9 + v * 6) * .05 * hang; }
+    return ctx.assemble(() => { const g = new THREE.Group(), turn = new THREE.Group(); g.add(turn);
+      // round base, foot ring and the hydraulic column (these stay put)
+      g.add(new THREE.Mesh(new THREE.LatheGeometry([V2(0, 0), V2(1.55, 0), V2(1.62, .05), V2(1.6, .12), V2(1.1, .2), V2(.6, .3), V2(.42, .5), V2(.4, .62), V2(0, .62)], 72), gold));
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(.27, .27, 1.0, 40), bright).translateY(1.05), new THREE.Mesh(new THREE.LatheGeometry([V2(0, 1.5), V2(.5, 1.5), V2(.62, 1.56), V2(.9, 1.66), V2(.9, 1.72), V2(0, 1.72)], 48), gold));
+      // seat and back: leather pads on gold frames
+      turn.add(rb(2.44, .2, 2.24, .08, gold).translateY(1.82), rb(2.3, .46, 2.1, .2, leather).translateY(2.02));
+      const back = new THREE.Group(); back.position.set(0, 2.2, -1.02); back.rotation.x = -.16; turn.add(back);
+      back.add(rb(2.2, 2.56, .3, .12, gold).translateY(1.3).translateZ(-.1), rb(2.02, 2.4, .42, .2, leather).translateY(1.3).translateZ(.06));
+      for (const y of [.78, 1.3, 1.82]) back.add(rb(1.9, .03, .05, .012, gold).translateY(y).translateZ(.262)); // stitched channels
+      back.add(rod(P(-.32, 2.5, -.08), P(-.32, 3.0, -.08), .05, bright), rod(P(.32, 2.5, -.08), P(.32, 3.0, -.08), .05, bright), rb(1.24, .5, .4, .2, leather).translateY(3.12).translateZ(-.02));
+      // arms: a gold loop each side with a leather pad on top
+      for (const sgn of [-1, 1]) { const x = sgn * 1.36, c = new THREE.CatmullRomCurve3([P(x, 1.86, .95), P(x, 2.5, 1.12), P(x, 2.86, .8), P(x, 2.86, -.5), P(x, 2.6, -.95), P(x, 1.9, -.9)]);
+        turn.add(new THREE.Mesh(new THREE.TubeGeometry(c, 48, .075, 12), gold), rb(.36, .16, 1.42, .075, leather).translateX(x).translateY(2.96).translateZ(.1), rod(P(sgn * 1.2, 1.86, .95), P(x, 1.86, .95), .06, gold), rod(P(sgn * 1.2, 1.9, -.9), P(x, 1.9, -.9), .06, gold)); }
+      // footrest: two arms down to a ridged plate
+      for (const sgn of [-1, 1]) turn.add(rod(P(sgn * .62, 1.78, 1.0), P(sgn * .62, .98, 2.0), .06, bright));
+      const plate = rb(1.7, .1, .62, .045, gold); plate.position.set(0, .95, 2.08); plate.rotation.x = .5; turn.add(plate);
+      for (let i = -2; i <= 2; i++) { const r = rb(1.5, .035, .04, .015, bright); r.position.set(0, .95 + .05 + i * .055, 2.08 + .03 - i * .1); r.rotation.x = .5; turn.add(r); }
+      const cape = new THREE.Mesh(cg.clone(), cloth); cape.frustumCulled = false; cape.visible = false; turn.add(cape);
+      return { g, spin: [turn], cape, rest }; }, { mirror: .34, floor: 0 });
+  },
+  // 5. Shears: tall gold shears with the purple stone at the pivot. They open slowly, snip, and drop a few clippings.
+  shears(ctx) {
+    const gold = ctx.mat(new THREE.MeshStandardMaterial({ color: GOLD, metalness: 1, roughness: .2, side: THREE.DoubleSide }));
+    const edge = ctx.mat(new THREE.MeshStandardMaterial({ color: GOLD_PALE, metalness: 1, roughness: .1, side: THREE.DoubleSide }));
+    const gem = ctx.mat(new THREE.MeshPhysicalMaterial({ color: 0x6a2fd0, metalness: .1, roughness: .06, clearcoat: 1, clearcoatRoughness: .03, flatShading: true, emissive: 0x1e0a48, emissiveIntensity: .6 }));
+    const hair = ctx.mat(new THREE.PointsMaterial({ color: GOLD_PALE, size: .07, transparent: true, opacity: .9, depthWrite: false }));
+    const P = (x, y, z = 0) => new THREE.Vector3(x, y, z);
+    const half = () => { const h = new THREE.Group();
+      const sh = new THREE.Shape(); sh.moveTo(-.04, -.34); sh.lineTo(.4, -.3); sh.quadraticCurveTo(.56, .3, .44, 1.2); sh.quadraticCurveTo(.3, 2.9, .03, 4.05); sh.lineTo(-.04, 3.9); sh.lineTo(-.04, -.34);
+      const blade = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: .07, bevelEnabled: true, bevelThickness: .035, bevelSize: .035, bevelSegments: 3, curveSegments: 24 }), gold); blade.position.z = -.035; h.add(blade);
+      const bev = new THREE.Shape(); bev.moveTo(-.04, .1); bev.lineTo(.1, .1); bev.quadraticCurveTo(.08, 2.6, .0, 3.9); bev.lineTo(-.04, 3.9); bev.lineTo(-.04, .1);
+      const hone = new THREE.Mesh(new THREE.ShapeGeometry(bev, 16), edge); hone.position.z = .074; h.add(hone);
+      const arm = new THREE.CatmullRomCurve3([P(.2, -.2), P(.02, -.9), P(-.42, -1.7), P(-.7, -2.3)]); h.add(new THREE.Mesh(new THREE.TubeGeometry(arm, 40, .125, 14), gold));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.56, .125, 16, 64), gold); ring.position.set(-.86, -2.94, 0); ring.scale.set(.88, 1.06, 1); h.add(ring);
+      return h; };
+    return ctx.assemble(() => { const g = new THREE.Group(), turn = new THREE.Group(); g.add(turn);
+      const a = half(), b = half(); b.scale.x = -1; a.position.z = .06; b.position.z = -.06; turn.add(a, b);
+      const rest = new THREE.CatmullRomCurve3([P(-.86, -3.56, .06), P(-.95, -3.8, .06), P(-1.3, -3.98, .06)]); a.add(new THREE.Mesh(new THREE.TubeGeometry(rest, 16, .075, 10), gold)); // finger rest
+      for (const z of [.17, -.17]) { const bez = new THREE.Mesh(new THREE.TorusGeometry(.25, .06, 12, 40), edge); bez.position.z = z; turn.add(bez);
+        const st = new THREE.Mesh(new THREE.IcosahedronGeometry(.215, 1), gem); st.scale.z = .62; st.position.z = z + Math.sign(z) * .03; turn.add(st); }
+      const N = 26, pp = new Float32Array(N * 3).fill(99), vel = Array.from({ length: N }, () => [0, 0, 0, 9]), pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+      const pts = new THREE.Points(pg, hair); pts.frustumCulled = false; g.add(pts);
+      return { g, spin: [turn], a, b, turn, pp, vel, pg }; }, {});
+  },
+  // 6. Clippers: black body, gold head and bands. The cutting blade runs, and the whole thing turns slowly.
+  clippers(ctx) {
+    const gold = ctx.mat(new THREE.MeshStandardMaterial({ color: GOLD, metalness: 1, roughness: .2, side: THREE.DoubleSide }));
+    const bright = ctx.mat(new THREE.MeshStandardMaterial({ color: GOLD_PALE, metalness: 1, roughness: .1, side: THREE.DoubleSide }));
+    const body = ctx.mat(new THREE.MeshStandardMaterial({ color: 0x0b0a09, metalness: .35, roughness: .3, side: THREE.DoubleSide }));
+    return ctx.assemble(() => { const g = new THREE.Group(), turn = new THREE.Group(); g.add(turn);
+      const shell = new THREE.Group(); shell.scale.z = .7; turn.add(shell);
+      shell.add(new THREE.Mesh(new THREE.LatheGeometry([V2(0, -3.3), V2(.3, -3.28), V2(.5, -3.14), V2(.56, -2.9), V2(.6, -1.6), V2(.68, -.2), V2(.76, .9), V2(.78, 1.35), V2(.74, 1.62), V2(0, 1.62)], 64), body));
+      const hoop = (y, r, w, m) => new THREE.Mesh(new THREE.LatheGeometry([V2(r, y - w), V2(r + .035, y - w * .6), V2(r + .035, y + w * .6), V2(r, y + w)], 64), m);
+      shell.add(hoop(-2.72, .565, .1, gold), hoop(1.42, .775, .1, gold)); for (let i = 0; i < 4; i++) shell.add(hoop(-2.2 + i * .2, .578 + i * .004, .022, bright));
+      // gold head: a wedge that widens to the blade
+      const hs = new THREE.Shape(); hs.moveTo(-.7, 0); hs.lineTo(.7, 0); hs.lineTo(.86, .78); hs.lineTo(-.86, .78); hs.lineTo(-.7, 0);
+      const head = new THREE.Mesh(new THREE.ExtrudeGeometry(hs, { depth: .62, bevelEnabled: true, bevelThickness: .06, bevelSize: .06, bevelSegments: 4 }), gold); head.position.set(0, 1.62, -.31); turn.add(head);
+      const comb = new THREE.Mesh(new RoundedBoxGeometry(1.86, .34, .1, 3, .04), bright); comb.position.set(0, 2.56, .2); comb.rotation.x = -.22; turn.add(comb);
+      const tooth = new THREE.ConeGeometry(.034, .3, 4), T = 25, fixed = new THREE.InstancedMesh(tooth, bright, T), run = new THREE.InstancedMesh(tooth, gold, T - 1), m4 = new THREE.Matrix4();
+      for (let i = 0; i < T; i++) { m4.makeTranslation(-.86 + i * (1.72 / (T - 1)), 2.86, .245); fixed.setMatrixAt(i, m4); if (i < T - 1) { m4.makeTranslation(-.86 + (i + .5) * (1.72 / (T - 1)), 2.8, .16); run.setMatrixAt(i, m4); } }
+      turn.add(fixed, run);
+      // side lever, power switch and a name plate
+      const lever = new THREE.Mesh(new RoundedBoxGeometry(.1, .9, .2, 3, .045), gold); lever.position.set(-.84, 1.05, 0); lever.rotation.z = .16; turn.add(lever);
+      const sw = new THREE.Mesh(new RoundedBoxGeometry(.26, .5, .08, 3, .035), gold); sw.position.set(0, .35, .5); turn.add(sw);
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(.24, .24, .03, 40), bright); plate.rotation.x = Math.PI / 2; plate.scale.y = 1; plate.position.set(0, -1.0, .425); turn.add(plate);
+      return { g, spin: [turn], run, turn }; }, {});
+  },
+};
+
+
+// What each of the non-pole ideas does over time. `m` is what its builder returned (one entry per copy: the model and its reflection).
+const BEHAVE = {
+  chair: { bounds: { top: 5.6, floor: 0, wide: 6.4, pad: 2.6, drop: .2, lift: 2.6, motion: 'face', build: false, start: Math.PI * 1.08, sway: .16 },
+    tick(parts, t, boost, intro, dt, shared) { // the cape is thrown 1.2 s in, once the chair has come round
+      const s = (intro - 1.25) / 1.35, k = smooth((s - .38) / .62), open = .3 + .7 * smooth(s * 1.7), settle = s > 1 ? Math.exp(-(s - 1) * 3.2) : 1;
+      for (const m of parts) { const c = m.cape; c.visible = s > 0; if (s <= 0) continue; const pos = c.geometry.attributes.position, uv = c.geometry.attributes.uv, R = m.rest;
+        const cx = -5.2 + 5.2 * smooth(s * 1.15), cy = 4.6 + 2.6 * Math.sin(Math.min(1, s * 1.15) * Math.PI) + (1 - Math.min(1, s)) * .4, cz = .9 - 1.0 * smooth(s);
+        for (let i = 0; i < pos.count; i++) { const u = uv.getX(i) * 2 - 1, v = 1 - uv.getY(i), w = (1 - k) + .12 * settle * k;
+          const fx = cx + u * 1.62 * open + Math.sin(v * 5 - t * 7) * .12, fy = cy + Math.sin(u * 3.2 + t * 6.5) * .22 + Math.sin(v * 6 - t * 9) * .2 - (v - .5) * .5, fz = cz + (v - .5) * 4.6 * open;
+          const rip = Math.sin(v * 9 - t * 6 + u * 2) * .06 * w * (s > 1 ? 1 : 0);
+          pos.setXYZ(i, fx + (R[i * 3] - fx) * k, fy + (R[i * 3 + 1] - fy) * k + rip, fz + (R[i * 3 + 2] - fz) * k + rip); }
+        pos.needsUpdate = true; if (s < 2.2) c.geometry.computeVertexNormals(); } } },
+  shears: { bounds: { top: 4.5, floor: -4.4, wide: 4.6, pad: 1.4, drop: 0, lift: 0, motion: 'face', sway: .5 },
+    tick(parts, t, boost, intro, dt, shared) { // a slow open, a quick snip; faster while the page scrolls
+      shared.ph = (shared.ph || 0) + dt * (1 + boost * 1.5) / 3.4; const f = shared.ph % 1, open = f < .72 ? smooth(f / .72) : f < .8 ? 1 - smooth((f - .72) / .08) : 0, ang = .03 + open * .3;
+      const snip = f >= .8 && !shared.cut; shared.cut = f >= .8;
+      for (const m of parts) { m.a.rotation.z = -ang; m.b.rotation.z = ang; m.turn.position.y = Math.sin(t * .8) * .08;
+        for (let i = 0; i < m.vel.length; i++) { const p = m.vel[i]; if (snip) { p[0] = (Math.random() - .5) * 1.3; p[1] = Math.random() * 1.2; p[2] = (Math.random() - .5) * 1.3; p[3] = 0; m.pp[i * 3] = (Math.random() - .5) * .3; m.pp[i * 3 + 1] = 1.2 + Math.random() * 2.6; m.pp[i * 3 + 2] = 0; }
+          if (p[3] < 3) { p[3] += dt; p[1] -= 3.4 * dt; m.pp[i * 3] += p[0] * dt; m.pp[i * 3 + 1] += p[1] * dt; m.pp[i * 3 + 2] += p[2] * dt; } else m.pp[i * 3 + 1] = 99; }
+        m.pg.attributes.position.needsUpdate = true; } } },
+  clippers: { bounds: { top: 3.5, floor: -3.9, wide: 4.2, pad: 1.4, drop: 0, lift: 0, motion: 'turn' },
+    tick(parts, t) { for (const m of parts) { m.run.position.x = Math.sin(t * 46) * .03; m.turn.position.y = Math.sin(t * .9) * .07; m.turn.position.x = Math.sin(t * 61) * .004; } } },
 };
 
 let gBoost = 0, lastSY = scrollY, lastST = 0;
@@ -124,33 +234,37 @@ function create(el, kind) {
   // the build line: only what is above it shows (and, for the reflection, only what is below its mirror image)
   const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), clipM = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), mats = [];
   const ctx = { dt: 0, mat: m => { m.clippingPlanes = [clip]; mats.push(m); return m; },
-    assemble(build, { mirror }) { const a = build(); scene.add(a.g); const out = { spin: [...a.spin], tick: a.tick };
+    assemble(build, { mirror, floor = FLOOR }) { const a = build(); scene.add(a.g); const out = { spin: [...a.spin], tick: a.tick, parts: [a] };
       if (mirror) { // a second copy turned upside down under the floor, seen through a dark sheet that thickens with depth
         const swap = new Map(mats.map(m => { const c = m.clone(); c.clippingPlanes = [clipM]; return [m, c]; })); const prev = ctx.mat; ctx.mat = m => m; const b = build(); ctx.mat = prev;
-        b.g.traverse(o => { if (o.material && swap.has(o.material)) o.material = swap.get(o.material); }); b.g.scale.y = -1; b.g.position.y = FLOOR * 2; scene.add(b.g); out.spin.push(...b.spin);
+        b.g.traverse(o => { if (o.material && swap.has(o.material)) o.material = swap.get(o.material); }); b.g.scale.y = -1; b.g.position.y = floor * 2; scene.add(b.g); out.spin.push(...b.spin); out.parts.push(b);
         const c = document.createElement('canvas'); c.width = 4; c.height = 128; const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, `rgba(0,0,0,${1 - mirror})`); gr.addColorStop(.3, 'rgba(0,0,0,.9)'); gr.addColorStop(.5, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,1)'); x.fillStyle = gr; x.fillRect(0, 0, 4, 128);
-        const sheet = new THREE.Mesh(new THREE.PlaneGeometry(40, 7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false, toneMapped: false })); sheet.position.set(0, FLOOR - 3.5, 3); sheet.renderOrder = 5; scene.add(sheet); }
+        const sheet = new THREE.Mesh(new THREE.PlaneGeometry(40, 7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false, toneMapped: false })); sheet.position.set(0, floor - 3.5, 4); sheet.renderOrder = 5; scene.add(sheet); }
       return out; } };
-  const model = MODELS[kind](ctx);
+  const model = MODELS[kind](ctx), beh = BEHAVE[kind], shared = { rest: null };
+  const B = Object.assign({ top: CROWN, floor: FLOOR, wide: 4.6, pad: 3.4, drop: .75, lift: 1.6, motion: 'turn', build: true, start: 0, sway: 0 }, beh && beh.bounds);
 
   let W = 0, H = 0;
   const size = () => { const r = el.getBoundingClientRect(); if (!r.width || !r.height) return; W = r.width; H = r.height; renderer.setSize(W, H, false); cam.aspect = W / H;
     // frame the whole pole with a little air, whatever the shape of the box
-    const tall = CROWN - FLOOR + 3.4, wide = 4.6, half = Math.tan(cam.fov / 2 * Math.PI / 180), dist = Math.max(tall / 2 / half, wide / 2 / (half * cam.aspect));
-    const mid = (CROWN + FLOOR) / 2 - .75; cam.position.set(0, mid + 1.6, dist); cam.lookAt(0, mid, 0); cam.updateProjectionMatrix(); draw(0); };
+    const tall = B.top - B.floor + B.pad, wide = B.wide, half = Math.tan(cam.fov / 2 * Math.PI / 180), dist = Math.max(tall / 2 / half, wide / 2 / (half * cam.aspect));
+    const mid = (B.top + B.floor) / 2 - B.drop; cam.position.set(0, mid + B.lift, dist); cam.lookAt(0, mid, 0); cam.updateProjectionMatrix(); draw(0); };
 
-  let t = 0, spin = 0, vel = 0, boost = 0, intro = reduce ? 99 : -1, visible = false, raf = 0, last = 0, drag = null;
+  let t = 0, spin = B.start, vel = 0, boost = 0, intro = reduce ? 99 : -1, visible = false, raf = 0, last = 0, drag = null;
   const BASE = .42; // radians a second when left alone
   function draw(dt) {
     ctx.dt = dt;
     if (!reduce) { if (intro < 0) { if (dt && visible) intro = 0; } else intro += dt; t += dt;
       gBoost *= Math.exp(-dt * 1.1); boost += (gBoost - boost) * (1 - Math.exp(-dt * 2.5));
-      if (!drag) vel += (BASE - vel) * (1 - Math.exp(-dt * .9)); spin += (vel + BASE * boost * 1.6) * dt; }
-    const p = smooth(intro / 2), line = CROWN + .3 - (CROWN + .3 - FLOOR + .1) * p; clip.constant = -line; clipM.constant = FLOOR * 2 - line;
+      if (B.motion === 'face') { // comes round to face you, sways a little, and swings back after a spin
+        if (!drag && intro >= 0) { const goal = Math.round(spin / TAU) * TAU + Math.sin(t * .5) * B.sway * smooth((intro - 2) / 2); vel += ((goal - spin) * 5.5 - vel * 3.4 + boost * 2.2) * dt; }
+        if (intro >= 0) spin += vel * dt; if (drag) vel *= Math.exp(-dt * 2); }
+      else { if (!drag) vel += (BASE - vel) * (1 - Math.exp(-dt * .9)); spin += (vel + BASE * boost * 1.6) * dt; } }
+    const p = B.build ? smooth(intro / 2) : 1, line = B.top + .3 - (B.top + .3 - B.floor + .1) * p; clip.constant = -line; clipM.constant = B.floor * 2 - line;
     renderer.toneMappingExposure = .5 + .55 * smooth((intro - .2) / 2);
     for (const o of model.spin) o.rotation.y = spin;
     scene.environmentRotation.y = t * .18; // the room lights drift round, so reflections travel across the metal
-    model.tick?.(t, boost); renderer.render(scene, cam);
+    model.tick?.(t, boost); beh?.tick(model.parts, t, boost, intro, dt, shared); renderer.render(scene, cam);
   }
   const loop = now => { raf = 0; const dt = Math.min(.05, (now - (last || now)) / 1000); last = now; draw(dt); if (visible && !document.hidden && !reduce) raf = requestAnimationFrame(loop); else last = 0; };
   const kick = () => { if (!raf && visible && !document.hidden && !reduce) raf = requestAnimationFrame(loop); };
@@ -163,7 +277,7 @@ function create(el, kind) {
   new ResizeObserver(size).observe(el); size();
   new IntersectionObserver(es => { visible = es[0].isIntersecting; kick(); }, { threshold: .15 }).observe(el);
   document.addEventListener('visibilitychange', kick);
-  return { kind, step: dt => draw(dt), replay: () => { intro = reduce ? 99 : 0; kick(); } };
+  return { kind, step: dt => draw(dt), replay: () => { intro = reduce ? 99 : 0; spin = B.start; vel = 0; kick(); } };
 }
 
 const poles = [...document.querySelectorAll('[data-pole]')].map(el => create(el, el.dataset.pole));
