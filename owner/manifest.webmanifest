@@ -9,13 +9,13 @@
   "theme_color": "#050505",
   "icons": [
     {
-      "src": "/assets/img/icon-512.png?v=crest1",
+      "src": "/assets/img/icon-512.png?v=crest2",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/assets/img/apple-touch-icon.png?v=crest1",
+      "src": "/assets/img/apple-touch-icon.png?v=crest2",
       "sizes": "180x180",
       "type": "image/png"
     }

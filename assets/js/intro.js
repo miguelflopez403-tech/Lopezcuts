@@ -18,8 +18,8 @@
 
   const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a);
   const sm = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x), eo = x => x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.pow(1 - x, 3);
-  const SPLIT = .7; // the logo image: crest above, wordmark below
-  const img = new Image(); img.src = 'assets/img/logo-full.png?v=crest1';
+  const SPLIT = .725; // the logo image: crest above, wordmark below
+  const img = new Image(); img.src = 'assets/img/logo-full.png?v=crest2';
   img.decode().then(start, close);
 
   function start() {

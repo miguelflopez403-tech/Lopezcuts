@@ -84,7 +84,7 @@
     coin.setAttribute('aria-hidden', 'true');
     const face = back => {
       const f = el('div', 'fxh-face' + (back ? ' back' : '')), im = new Image();
-      im.className = 'fxh-mark'; im.alt = ''; im.decoding = 'async'; im.src = 'assets/img/logo-mark.png?v=crest1';
+      im.className = 'fxh-mark'; im.alt = ''; im.decoding = 'async'; im.src = 'assets/img/logo-mark.png?v=crest2';
       const lite = el('span', 'fxh-lite'), shade = el('span', 'fxh-shade'); f.append(im, lite, shade); f.lite = lite; f.shade = shade; return f;
     };
     const front = face(false), rear = face(true);
