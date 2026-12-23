@@ -213,9 +213,11 @@ create table if not exists public.appointments (
   created_at        timestamptz not null default now(),
   check (ends_at > starts_at),
   -- No double booking, ever, even if two people tap "Book" at the same instant.
+  -- overlap_ok: the owner moved this cut onto a taken time on purpose (owner page > Reschedule).
+  overlap_ok        boolean not null default false,
   constraint appointments_no_overlap exclude using gist (
     staff_id with =, tstzrange(starts_at, ends_at) with &&
-  ) where (status in ('booked', 'confirmed'))
+  ) where (status in ('booked', 'confirmed') and not overlap_ok)
 );
 alter table public.appointments add column if not exists followup_sent_at timestamptz;  -- thank-you / review text sent
 create index if not exists appointments_time_idx on public.appointments (starts_at);

@@ -815,7 +815,17 @@
       h('div', { class: 'row', style: 'margin-top:10px;align-items:end' }, field('Day', rDay), field('Time', rTime),
         h('button', { class: 'btn dark', type: 'button', onclick: async () => {
           const start = T.zoned(rDay.value, rTime.value); const end = new Date(+start + mins(a) * 6e4);
-          await run(() => LC.update('appointments', a.id, { starts_at: start.toISOString(), ends_at: end.toISOString(), reminder_sent_at: null }), 'Moved to ' + T.date(start) + ' ' + T.time(start));
+          const patch = { starts_at: start.toISOString(), ends_at: end.toISOString(), reminder_sent_at: null };
+          const moved = 'Moved to ' + T.date(start) + ' ' + T.time(start);
+          // Your own moves always go through. If the time is taken, it is saved on top of that cut and you get a heads up.
+          const hit = D.appointments.find(x => x.id !== a.id && x.staff_id === a.staff_id && ['booked', 'confirmed'].includes(x.status) && +new Date(x.starts_at) < +end && +start < +new Date(x.ends_at));
+          try {
+            await LC.update('appointments', a.id, a.overlap_ok ? { ...patch, overlap_ok: false } : patch);
+            toast(moved);
+          } catch (e) {
+            if (e.code !== 'overlap' || !isAdmin()) { toast(e.message || 'Something went wrong'); throw e; }
+            await run(() => LC.update('appointments', a.id, { ...patch, overlap_ok: true }), moved + '. Heads up: it overlaps ' + (hit ? client(hit.client_id).full_name.split(' ')[0] + '\'s cut at ' + T.time(hit.starts_at) : 'another cut') + '.');
+          }
           await refresh(['appointments']); openAppt(a);
         } }, 'Move'))) : null;
     const reason = h('input', { id: 'cxReason', placeholder: 'Reason (optional)' });
