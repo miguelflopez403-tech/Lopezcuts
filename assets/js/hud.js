@@ -85,6 +85,7 @@
     g.addColorStop(0, 'rgba(255,250,240,1)'); g.addColorStop(.25, 'rgba(255,250,240,.9)'); g.addColorStop(.5, C(.35)); g.addColorStop(1, C(0)); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return c; })();
 
   function draw(dt) {
+    if (!cv.width || !cv.height) return; // hidden while the 3D chair opening is showing
     if (!reduce) {
       if (intro < 0) { if (dt && visible && !document.documentElement.classList.contains('intro-on')) intro = 0; } else intro += dt;
       gBoost *= Math.exp(-dt * 1.1); boost += (gBoost - boost) * ease(dt, 2.5);

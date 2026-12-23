@@ -1,0 +1,18 @@
+/* Homepage opening: the 3D chair (assets/js/chair.js). Everything here only applies while html.chair-on is set;
+   without it the classic hero shows exactly as before. */
+.chair-c, .chair-cue { display: none; }
+.chair-on .hero { overflow: clip; background: #000; }
+.chair-on .hero::before { content: none; }
+.chair-on .chair-track { height: 215svh; }
+.chair-on .chair-pin { --bar: calc(64px + env(safe-area-inset-top, 0px)); position: sticky; top: var(--bar); height: calc(100svh - var(--bar) - var(--note, 0px)); overflow: hidden; }
+.chair-on .chair-c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.chair-on .hero-grid { position: relative; height: 100%; padding-block: 24px; }
+.chair-on .hero-side { display: none; }
+.chair-on .hero-copy { opacity: 0; }
+.chair-on .nx { background: rgb(12 11 10 / 86%); box-shadow: none; }
+.chair-on .chair-cue { position: absolute; left: 50%; bottom: 10px; width: 48px; height: 48px; margin-left: -24px; display: grid; place-items: center; padding: 0; background: none; border: 0; color: #cfc6b4; opacity: 0; visibility: hidden; cursor: pointer; }
+.chair-cue svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; animation: chair-cue 2.4s ease-in-out infinite; }
+@keyframes chair-cue { 0%, 100% { transform: translateY(-3px); } 50% { transform: translateY(3px); } }
+@media (max-width: 900px) {
+  .chair-on .hero .lead { display: none; }
+}
