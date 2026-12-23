@@ -217,6 +217,18 @@ const MODELS = {
       const rim = new THREE.DirectionalLight(0xf3efe8, 1.5); rim.position.set(-6, 6, -4); g.add(rim); // a thin edge of light on the dark side
       return { g, spin: [c.turn], cape: c.cape, rest: c.rest, lamp, word }; }, { floor: 0 });
   },
+  // 8. Arrive: the welcome scene with a camera. It opens close on the light, draws back slowly, and moves in as you scroll.
+  arrive(ctx) {
+    const m = MODELS.welcome(ctx), a = m.parts[0], soft = (stops, n = 128) => { const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'), gr = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); for (const [o, k] of stops) gr.addColorStop(o, `rgba(255,224,172,${k})`); x.fillStyle = gr; x.fillRect(0, 0, n, n); return new THREE.CanvasTexture(c); };
+    // the light falling on the floor, so the chair stands on something
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 7), new THREE.MeshBasicMaterial({ map: soft([[0, .34], [.25, .22], [.55, .07], [.8, .015], [1, 0]]), transparent: true, opacity: 0, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+    pool.rotation.x = -Math.PI / 2; pool.position.set(.9, -.01, .1); pool.renderOrder = -1; a.g.add(pool);
+    // a little dust in the light: small, few and slow, which is what makes the room feel full size
+    const N = 44, pos = new Float32Array(N * 3), seed = Array.from({ length: N }, (_, i) => { const r = k => { const q = Math.sin((i + 1) * k) * 43758.5453; return q - Math.floor(q); }; return [1 + r(12.98) * 3, r(78.23) * 6, -1 + r(37.71) * 3, r(93.98) * TAU]; });
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const dust = new THREE.Points(geo, new THREE.PointsMaterial({ map: soft([[0, 1], [.4, .5], [1, 0]], 32), size: .062, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending })); dust.frustumCulled = false; a.g.add(dust);
+    Object.assign(a, { pool, dust, seed }); return m;
+  },
   // 5. Shears: tall gold shears with the purple stone at the pivot. They open slowly, snip, and drop a few clippings.
   shears(ctx) {
     const gold = ctx.mat(new THREE.MeshStandardMaterial({ color: GOLD, metalness: 1, roughness: .2, side: THREE.DoubleSide }));
@@ -275,6 +287,15 @@ const BEHAVE = {
     tick(parts, t, boost, intro, dt, shared) { throwCape(parts, t, (intro - 2) / 3);   // light on, chair comes round, cape, then the word
       shared.pa = (shared.pa || 0) + dt * .16 * (1 + boost); const on = smooth(intro / 1.8), w = smooth((intro - 4.3) / 1.4);
       for (const m of parts) { m.lamp.set(on, shared.pa); m.word.material.opacity = w; m.word.position.y = 6.5 - (1 - w) * .14; } } },
+  arrive: { bounds: { top: 6.95, floor: 0, wide: 6.0, pad: 1.5, drop: 0, lift: 1.7, cx: .45, motion: 'face', build: false, start: Math.PI * .8, sway: .05, face: .34, env: .26, key: .22, drift: .04 },
+    tick(parts, t, boost, intro, dt, shared) { throwCape(parts, t, (intro - 2.6) / 3);
+      shared.pa = (shared.pa || 0) + dt * .16 * (1 + boost); const p = shared.p || 0, on = smooth(intro / 2), dim = 1 - .8 * smooth((p - .3) / .4), w = smooth((intro - 5) / 1.4) * (1 - smooth(p / .22));
+      for (const m of parts) { m.lamp.set(on * dim, shared.pa); m.word.material.opacity = w; m.word.position.y = 6.5 - (1 - smooth((intro - 5) / 1.4)) * .14; m.pool.material.opacity = on * dim; m.dust.material.opacity = .55 * on * dim;
+        const a = m.dust.geometry.attributes.position; m.seed.forEach(([x, y, z, f], i) => a.setXYZ(i, x + Math.sin(t * .13 + f) * .3, (y + t * .05) % 6 + .3, z + Math.cos(t * .1 + f) * .3)); a.needsUpdate = true; } },
+    view(cam, b, intro, p) { // one long move back from the light, then in toward the seat with the scroll
+      const q = Math.min(1, Math.max(0, intro / 5.6)), k = q * q * q * (q * (q * 6 - 15) + 10), g = smooth(p), mix = (a, c, f) => a + (c - a) * f;
+      const x = mix(1.5, b.cx, k), y = mix(1.5, b.mid + b.lift, k), z = mix(b.dist * .5, b.dist, k), tx = mix(2.1, b.cx, k), ty = mix(4.5, b.mid, k);
+      cam.position.set(mix(x, -1.9, g), mix(y, 4.1, g), mix(z, b.dist * .46, g)); cam.lookAt(mix(tx, .35, g), mix(ty, 3.1, g), 0); } },
   shears: { bounds: { top: 4.5, floor: -4.4, wide: 4.6, pad: 1.4, drop: 0, lift: 0, motion: 'face', sway: .5 },
     tick(parts, t, boost, intro, dt, shared) { // a slow open, a quick snip; faster while the page scrolls
       shared.ph = (shared.ph || 0) + dt * (1 + boost * 1.5) / 3.4; const f = shared.ph % 1, open = f < .72 ? smooth(f / .72) : f < .8 ? 1 - smooth((f - .72) / .08) : 0, ang = .03 + open * .3;
@@ -309,11 +330,12 @@ function create(el, kind) {
   const model = MODELS[kind](ctx), beh = BEHAVE[kind], shared = { rest: null };
   const B = Object.assign({ top: CROWN, floor: FLOOR, wide: 4.6, pad: 3.4, drop: .75, lift: 1.6, motion: 'turn', build: true, start: 0, sway: 0, cx: 0, face: 0, env: 1, key: 1.6, drift: .18 }, beh && beh.bounds); scene.environmentIntensity = B.env; key.intensity = B.key;
 
-  let W = 0, H = 0;
+  let W = 0, H = 0, base = null;
+  const track = el.closest('[data-scroll]'), late = track?.querySelector('[data-late]');
   const size = () => { const r = el.getBoundingClientRect(); if (!r.width || !r.height) return; W = r.width; H = r.height; renderer.setSize(W, H, false); cam.aspect = W / H;
     // frame the whole pole with a little air, whatever the shape of the box
     const tall = B.top - B.floor + B.pad, wide = B.wide, half = Math.tan(cam.fov / 2 * Math.PI / 180), dist = Math.max(tall / 2 / half, wide / 2 / (half * cam.aspect));
-    const mid = (B.top + B.floor) / 2 - B.drop; cam.position.set(B.cx, mid + B.lift, dist); cam.lookAt(B.cx, mid, 0); cam.updateProjectionMatrix(); draw(0); };
+    const mid = (B.top + B.floor) / 2 - B.drop; cam.position.set(B.cx, mid + B.lift, dist); cam.lookAt(B.cx, mid, 0); cam.updateProjectionMatrix(); base = { cx: B.cx, mid, lift: B.lift, dist }; draw(0); };
 
   let t = 0, spin = B.start, vel = 0, boost = 0, intro = reduce ? 99 : -1, visible = false, raf = 0, last = 0, drag = null;
   const BASE = .42; // radians a second when left alone
@@ -327,6 +349,10 @@ function create(el, kind) {
       else { if (!drag) vel += (BASE - vel) * (1 - Math.exp(-dt * .9)); spin += (vel + BASE * boost * 1.6) * dt; } }
     const p = B.build ? smooth(intro / 2) : 1, line = B.top + .3 - (B.top + .3 - B.floor + .1) * p; clip.constant = -line; clipM.constant = B.floor * 2 - line;
     renderer.toneMappingExposure = .5 + .55 * smooth((intro - .2) / 2);
+    if (track) { const r = track.getBoundingClientRect(), goal = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - innerHeight))); shared.p = dt ? (shared.p || 0) + (goal - (shared.p || 0)) * (1 - Math.exp(-dt * 7)) : shared.p || goal;
+      renderer.toneMappingExposure *= 1 - .45 * smooth((shared.p - .3) / .4);
+      if (late) { const k = smooth((shared.p - .5) / .32); late.style.opacity = k; late.style.transform = `translateY(${(1 - k) * 22}px)`; late.style.visibility = k ? 'visible' : 'hidden'; } }
+    if (beh?.view && base) beh.view(cam, base, intro, shared.p || 0);
     for (const o of model.spin) o.rotation.y = spin;
     scene.environmentRotation.y = t * B.drift; // the room lights drift round, so reflections travel across the metal
     model.tick?.(t, boost); beh?.tick(model.parts, t, boost, intro, dt, shared); renderer.render(scene, cam);
