@@ -1,5 +1,5 @@
 // Homepage opening: a black barber chair lit by the pole. The light comes on, the camera draws back, the chair comes
-// round, a cape is thrown over it and WELCOME fades in. Scrolling moves in and brings up the headline and booking card.
+// round, a cape is thrown over it and the welcome sign comes in. Scrolling moves in and brings up the headline and booking card.
 // Loaded by assets/js/chair-boot.js, which also puts the classic hero back if this cannot run.
 // Build: npm i three esbuild (outside the repo), then
 //   NODE_PATH=<that>/node_modules npx esbuild lab-src/chair.js --bundle --minify --format=iife --outfile=assets/js/chair.js
@@ -48,25 +48,27 @@ function buildCape() {
   const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.fillStyle = '#211f1e'; x.fillRect(0, 0, 1024, 1024);
   x.fillStyle = '#a88a52'; x.fillRect(30, 0, 5, 1000); x.fillRect(989, 0, 5, 1000); x.fillRect(30, 996, 964, 5);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const geo = new THREE.PlaneGeometry(1, 1, 56, 72), uv = geo.attributes.uv, n = uv.count, rest = new Float32Array(n * 3);
-  // Where it lands: fastened at the neck and draped the way it sits on someone in the chair. Round over the shoulders,
-  // down the chest, across the lap and over the knees, out over the armrests, and hanging free below. Nothing is under
-  // it; the shape alone says someone is.
-  const line = new THREE.CatmullRomCurve3([[4.5, -.5], [4.38, -.36], [4.02, -.14], [3.45, .04], [3.04, .34], [2.94, .8], [2.94, 1.22], [2.62, 1.6], [2.0, 1.74], [1.3, 1.78]].map(([y, z]) => P(0, y, z)), false, 'catmullrom', .5);
-  const bell = (x, c, w) => { const d = (x - c) / w; return Math.exp(-d * d); };
-  for (let i = 0; i < n; i++) { const u = uv.getX(i) * 2 - 1, v = 1 - uv.getY(i), q = line.getPointAt(v), a = Math.abs(u) * mix(1.3, 1.95, smooth(v / .3)), sg = Math.sign(u) || 1;
-    const torso = 1 - smooth((v - .3) / .14), body = mix(.98, .8, smooth((v - .5) / .2));   // half width of what is under it
-    const k = Math.min(1, a / body), over = Math.max(0, a - body);
-    // on the body: shoulders slope away and round back, the lap sags a little between two knees
-    let y = q.y - mix(.05, mix(.14, .3, smooth(v / .2)), torso) * k * k + .1 * bell(a, 0, .26) * (1 - smooth(v / .1)) + .13 * bell(a, .4, .2) * bell(v, .6, .1) - .05 * bell(a, 0, .2) * bell(v, .52, .1), z = q.z - mix(0, .34, torso) * k * k, x = Math.min(a, body);
-    if (over > 0) { // off the side of the body: straight down, or out across the armrest first where there is one
-      const arm = smooth((q.z + .95) / .25) * (1 - smooth((q.z - .7) / .35)), d1 = Math.hypot(1.16 - x, y - 3.09), t1 = Math.min(1, over / d1), o2 = Math.max(0, over - d1), t2 = Math.min(1, o2 / .44), o3 = Math.max(0, o2 - .44);
-      const ax = mix(x, 1.16, t1) + .44 * t2 + o3 * .08, ay = mix(y, 3.09, t1) - o3 * .97, fx = x + over * .3, fy = y - over * .93;
-      x = mix(fx, ax, arm); y = mix(fy, ay, arm); z += Math.sin(over * 7 + v * 9) * .05 * Math.min(1, over * 2); }
-    // soft folds: a few long ones where it hangs below the knees, and a faint unevenness everywhere so it never reads as a board
-    const hang = smooth((v - .7) / .2); z += (Math.sin(u * 9.5 + .6) * .075 + Math.sin(u * 16) * .03) * hang + Math.sin(u * 5 + v * 7) * .018; y += Math.sin(u * 7 - v * 11) * .014 - Math.abs(Math.sin(u * 9.5 + .6)) * .05 * smooth((v - .92) / .08);
+  const geo = new THREE.PlaneGeometry(1, 1, 72, 96), uv = geo.attributes.uv, n = uv.count, rest = new Float32Array(n * 3);
+  // Where it lands: the way a cape sits on someone in the chair, with room under it. A neat collar, one smooth bell over
+  // the shoulders and out across both armrests, a gentle slope from chest to knees, then a skirt that turns the corners
+  // and runs back along the sides with a level hem and a few wide, evenly spaced folds. Nothing is under it.
+  const line = new THREE.CatmullRomCurve3([[4.55, -.45], [4.38, -.3], [4.02, -.06], [3.58, .26], [3.26, .66], [3.1, 1.02], [3.0, 1.3], [2.62, 1.62], [1.95, 1.72], [1.3, 1.74]].map(([y, z]) => P(0, y, z)), false, 'catmullrom', .5);
+  const ARM = 3.12, bell = (x, c, w) => { const d = (x - c) / w; return Math.exp(-d * d); };
+  // The top is the bell over the body, running flat across both armrests and out to the knees. Past its side and front
+  // edges the cloth hangs as one curtain that turns the front corners, so no part of the chair shows through a gap.
+  const L = line.getLength(), XE = 1.6; let ve = .4; while (line.getPointAt(ve).z < 1.3 && ve < .9) ve += .005; const E0 = line.getPointAt(ve), OZ = (1 - ve) * L;
+  const side = d => { const th = Math.min(d / .12, Math.PI / 2), dr = Math.max(0, d - .12 * Math.PI / 2); return [.12 * Math.sin(th) + dr * .05, .12 * (1 - Math.cos(th)) + dr]; };
+  const front = d => { const f = line.getPointAt(Math.min(1, ve + d / L)); return [f.z - E0.z, E0.y - f.y]; };
+  for (let i = 0; i < n; i++) { const u = uv.getX(i) * 2 - 1, v = 1 - uv.getY(i), A = mix(1.3, 3, smooth(v / .3)), a = Math.abs(u) * A, sg = Math.sign(u) || 1;
+    const vt = Math.min(v, ve), q = line.getPointAt(vt), k = Math.min(1, a / 1.2), ox = Math.max(0, a - XE), oz = Math.max(0, v - ve) * L;
+    let x = Math.min(a, XE), y = ARM + (q.y - ARM) * (1 - Math.pow(k, mix(4.2, 2.6, smooth(vt / .42)))) + .07 * bell(a, 0, .3) * (1 - smooth(v / .08)), z = q.z - .3 * k * k * (1 - smooth((vt - .2) / .25));
+    if (ox > 0 || oz > 0) { const ph = Math.atan2(oz, ox), c = Math.cos(ph), sn = Math.sin(ph), OX = A - XE; let d = Math.hypot(ox, oz);
+      if (ox > 0 && oz > 0) d *= 1 / Math.hypot(c / OX, sn / OZ) / Math.min(OX / c, OZ / sn);          // round the cloth's corner so the hem runs level round it
+      const w = smooth(ph / (Math.PI / 2)), so = side(d), fo = front(d), down = mix(so[1], fo[1], w), per = ox > 0 ? XE + (oz > 0 ? (Math.PI / 2 - ph) * .5 : Math.PI / 4 + E0.z - q.z) : a;
+      const out = mix(so[0], fo[0], w) + .07 * smooth(down / 1.3) * Math.cos(per * 10.5);              // wide, even folds that deepen toward the hem
+      x += out * c; y -= down; z += out * sn; }
     rest[i * 3] = sg * x; rest[i * 3 + 1] = Math.max(.5, y); rest[i * 3 + 2] = z; }
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map, metalness: .15, roughness: .42, side: THREE.DoubleSide })); mesh.frustumCulled = false; mesh.visible = false;
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map, metalness: .1, roughness: .5, side: THREE.DoubleSide })); mesh.frustumCulled = false; mesh.visible = false;
   const out = k => 1 - Math.pow(1 - clamp(k), 3), pos = geo.attributes.position; let settled = false;
   // Thrown the way a barber does it: held by the top edge at the head of the chair, flicked forward in one wave, then it
   // floats down on its own air and settles. s runs 0 to 1 over the throw, and past 1 while the last ripple dies away.
@@ -131,11 +133,25 @@ function start(track, pin, canvas, copy, cue) {
   // a few specks of dust in the light
   const seed = Array.from({ length: 44 }, () => [1 + Math.random() * 3, Math.random() * 6, -1 + Math.random() * 3, Math.random() * TAU]), dustPos = new THREE.BufferAttribute(new Float32Array(seed.length * 3), 3);
   const dust = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', dustPos), new THREE.PointsMaterial({ ...glow([[0, 1], [.4, .5], [1, 0]], 32), size: .062 })); dust.frustumCulled = false; scene.add(dust);
-  // the word
-  const wc = document.createElement('canvas'); wc.width = 1024; wc.height = 256; const wt = new THREE.CanvasTexture(wc); wt.colorSpace = THREE.SRGBColorSpace; wt.anisotropy = 8;
-  const letter = () => { const x = wc.getContext('2d'); x.clearRect(0, 0, 1024, 256); x.font = '400 190px "Bebas Neue", Archivo, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; if ('letterSpacing' in x) x.letterSpacing = '34px'; x.fillStyle = '#f1e6cf'; x.fillText('WELCOME', 529, 136); wt.needsUpdate = true; };
-  letter(); document.fonts?.load('190px "Bebas Neue"').then(letter).catch(() => {});
-  const word = new THREE.Mesh(new THREE.PlaneGeometry(3.5, .875), new THREE.MeshBasicMaterial({ map: wt, transparent: true, opacity: 0, toneMapped: false, depthWrite: false })); scene.add(word);
+  // the sign: WELCOME TO between two fine rules, LOPEZ CUTS! in the site's gold foil, a rule and a diamond under it.
+  // One canvas, three strips, so each line can rise on its own beat and the gold can take one pass of light.
+  const wc = document.createElement('canvas'); wc.width = 2048; wc.height = 640; const wt = new THREE.CanvasTexture(wc); wt.colorSpace = THREE.SRGBColorSpace; wt.anisotropy = 8;
+  const letter = () => { const x = wc.getContext('2d'), sp = 'letterSpacing' in x; x.clearRect(0, 0, 2048, 640); x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+    let px = 400; x.font = `400 ${px}px "Bebas Neue", Archivo, sans-serif`; if (sp) x.letterSpacing = '16px'; px *= 1760 / x.measureText('LOPEZ CUTS!').width; px = Math.min(px, 440); x.font = `400 ${px}px "Bebas Neue", Archivo, sans-serif`;
+    const mw = x.measureText('LOPEZ CUTS!').width, cap = px * .7, base = 370 + cap / 2, g = x.createLinearGradient(0, base - cap, 0, base); g.addColorStop(0, '#f4e3a8'); g.addColorStop(.45, '#dcb563'); g.addColorStop(1, '#b0832f');
+    x.fillStyle = g; x.fillText('LOPEZ CUTS!', 1024 + (sp ? 8 : 0), base);
+    x.font = '400 112px "Bebas Neue", Archivo, sans-serif'; if (sp) x.letterSpacing = '44px'; const tw = x.measureText('WELCOME TO').width; x.fillStyle = '#f1e6cf'; x.fillText('WELCOME TO', 1024 + (sp ? 22 : 0), 160);
+    const rule = (x0, x1, y) => { const r = x.createLinearGradient(x0, 0, x1, 0); r.addColorStop(0, 'rgba(215,178,99,.95)'); r.addColorStop(1, 'rgba(215,178,99,0)'); x.fillStyle = r; x.fillRect(Math.min(x0, x1), y - 2, Math.abs(x1 - x0), 4); };
+    rule(1024 - tw / 2 - 44, 1024 - mw / 2, 121); rule(1024 + tw / 2 + 44, 1024 + mw / 2, 121); rule(1024 - 34, 1024 - mw * .36, 590); rule(1024 + 34, 1024 + mw * .36, 590);
+    x.fillStyle = '#dcb563'; x.save(); x.translate(1024, 590); x.rotate(Math.PI / 4); x.fillRect(-11, -11, 22, 22); x.restore(); wt.needsUpdate = true; };
+  letter(); document.fonts?.load('400px "Bebas Neue"').then(letter).catch(() => {});
+  const sign = new THREE.Group(), SW = 3.85, strip = (y0, y1, light) => { const h = SW * (y1 - y0) / 2048, geo = new THREE.PlaneGeometry(SW, h), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - mix(y1, y0, uv.getY(i)) / 640);
+    const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: { map: { value: wt }, opacity: { value: 0 }, reveal: { value: 0 }, shine: { value: -1 }, light: { value: light } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: 'uniform sampler2D map; uniform float opacity, reveal, shine, light; varying vec2 vUv; void main(){ vec4 c = texture2D(map, vUv); float e = abs(vUv.x - .5) * 2., m = 1. - smoothstep(reveal * 1.25 - .25, reveal * 1.25, e), d = (vUv.x + (vUv.y - .5) * .12 - shine) / .075; c.rgb += vec3(1., .94, .8) * exp(-d * d) * light; gl_FragColor = vec4(c.rgb, c.a * opacity * m); \n#include <colorspace_fragment>\n }' }));
+    m.userData.y = SW * (320 - (y0 + y1) / 2) / 2048; sign.add(m); return m; };
+  const sTop = strip(40, 205, 0), sMain = strip(205, 545, .5), sLow = strip(545, 635, 0); sign.position.set(0, 6.78, -.6); scene.add(sign);
+  const lineIn = (m, a, fade) => { const w = rise(a); m.material.uniforms.opacity.value = w * fade; m.position.y = m.userData.y - .16 * (1 - w); return w; };
 
   let W = 0, H = 0, dist = 30, wide = false, off = 0, t = 0, intro = 0, p = 0, spin = Math.PI * .8, vel = 0, phase = 0, copyOn = null;
   const MID = 3.475, CX = .45;
@@ -153,7 +169,8 @@ function start(track, pin, canvas, copy, cue) {
     cape.pose((intro - 2) / 3.1, t);
     const on = smoother(intro / 3), g = smooth(p / .8), dim = on, w = rise((intro - 4.4) / .9); // the light comes up once, slowly, and then stays steady
     lamp.set(dim, phase); pool.material.opacity = dim; dust.material.opacity = .55 * dim;
-    word.material.opacity = w * (1 - smooth(p / .2)); word.position.set(0, 6.36 + .14 * w, -.6);
+    { const fade = 1 - smooth(p / .2); lineIn(sTop, (intro - 4.2) / .9, fade); lineIn(sMain, (intro - 4.5) / .9, fade); lineIn(sLow, (intro - 4.8) / .9, fade);
+      sTop.material.uniforms.reveal.value = rise((intro - 4.2) / 1.3); sLow.material.uniforms.reveal.value = rise((intro - 4.8) / 1.2); sMain.material.uniforms.reveal.value = 1; sMain.material.uniforms.shine.value = mix(-.25, 1.25, smoother((intro - 5.3) / 1.5)); }
     seed.forEach(([x, y, z, f], i) => dustPos.setXYZ(i, x + Math.sin(t * .13 + f) * .3, (y + t * .05) % 6 + .3, z + Math.cos(t * .1 + f) * .3)); dustPos.needsUpdate = true;
     scene.environmentRotation.y = t * .04; renderer.toneMappingExposure = .35 + .75 * on;
     // one long move back from the light; then the scroll slides the chair aside for the words (wide) or moves in on it (phone)
