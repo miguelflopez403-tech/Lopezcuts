@@ -11,6 +11,7 @@ const TAU = Math.PI * 2;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
 const smoother = x => { x = clamp(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+const rise = x => 1 - Math.pow(1 - clamp(x), 3.2); // close to the site's own ease, cubic-bezier(.2, .7, .2, 1)
 const mix = (a, b, f) => a + (b - a) * f;
 const V2 = (x, y) => new THREE.Vector2(x, y), P = (x, y, z) => new THREE.Vector3(x, y, z);
 const metal = (color, metalness, roughness) => new THREE.MeshStandardMaterial({ color, metalness, roughness, side: THREE.DoubleSide });
@@ -136,7 +137,7 @@ function start(track, pin, canvas, copy, cue) {
   letter(); document.fonts?.load('190px "Bebas Neue"').then(letter).catch(() => {});
   const word = new THREE.Mesh(new THREE.PlaneGeometry(3.5, .875), new THREE.MeshBasicMaterial({ map: wt, transparent: true, opacity: 0, toneMapped: false, depthWrite: false })); scene.add(word);
 
-  let W = 0, H = 0, dist = 30, wide = false, off = 0, t = 0, intro = 0, p = 0, spin = Math.PI * .8, vel = 0, phase = 0, copyOn = -1;
+  let W = 0, H = 0, dist = 30, wide = false, off = 0, t = 0, intro = 0, p = 0, spin = Math.PI * .8, vel = 0, phase = 0, copyOn = null;
   const MID = 3.475, CX = .45;
   const size = () => { const w = pin.clientWidth, h = pin.clientHeight; if (!w || !h || (w === W && h === H)) return; W = w; H = h; renderer.setSize(W, H, false); cam.aspect = W / H; wide = W > 900;
     const half = Math.tan(13 * Math.PI / 180); dist = Math.max(8.45 / 2 / half, 3 / (half * cam.aspect)); off = Math.min(2.7, half * dist * cam.aspect * .42); cam.updateProjectionMatrix(); if (off) draw(0); };
@@ -150,7 +151,7 @@ function start(track, pin, canvas, copy, cue) {
     if (p > .12 && intro < 7) intro += dt * 2.5;
     const goal = .34 + Math.sin(t * .5) * .05; vel += ((goal - spin) * 5.5 - vel * 3.4) * dt; spin += vel * dt; chair.turn.rotation.y = spin;
     cape.pose((intro - 2) / 3.1, t);
-    const on = smoother(intro / 3), g = smooth(p / .8), dim = on, w = smooth((intro - 4.4) / 1.3); // the light comes up once, slowly, and then stays steady
+    const on = smoother(intro / 3), g = smooth(p / .8), dim = on, w = rise((intro - 4.4) / .9); // the light comes up once, slowly, and then stays steady
     lamp.set(dim, phase); pool.material.opacity = dim; dust.material.opacity = .55 * dim;
     word.material.opacity = w * (1 - smooth(p / .2)); word.position.set(0, 6.36 + .14 * w, -.6);
     seed.forEach(([x, y, z, f], i) => dustPos.setXYZ(i, x + Math.sin(t * .13 + f) * .3, (y + t * .05) % 6 + .3, z + Math.cos(t * .1 + f) * .3)); dustPos.needsUpdate = true;
@@ -159,8 +160,10 @@ function start(track, pin, canvas, copy, cue) {
     const k = smoother(intro / 5), x = mix(1.5, CX, k), y = mix(1.5, MID + 1.7, k), z = mix(dist * .5, dist, k), tx = mix(2.1, CX, k), ty = mix(4.5, MID, k);
     if (wide) { cam.position.set(mix(x, CX - off - .6, g), mix(y, 4.6, g), mix(z, dist * .9, g)); cam.lookAt(mix(tx, CX - off, g), mix(ty, MID, g), 0); }
     else { cam.position.set(mix(x, -1.9, g), mix(y, 4.1, g), mix(z, dist * .46, g)); cam.lookAt(mix(tx, .35, g), mix(ty, 3.1, g), 0); }
-    const c = smooth((p - .42) / .34); if (c !== copyOn) { copyOn = c; pin.style.setProperty('--shade', c.toFixed(3)); copy.style.opacity = c; copy.style.transform = c < 1 ? `translateY(${((1 - c) * 24).toFixed(1)}px)` : ''; copy.style.pointerEvents = c > .6 ? '' : 'none'; }
-    const q = smooth((intro - 5.4) / .8) * (1 - smooth(p / .12)); cue.style.opacity = q; cue.style.visibility = q ? 'visible' : 'hidden';
+    // the words arrive the way everything else on the site does: once the scroll gets there they rise in on the site's own
+    // timing (assets/css/chair.css), instead of being dragged in by the scrollbar
+    const show = p > (copyOn ? .3 : .42); if (show !== copyOn) { copyOn = show; copy.classList.toggle('chair-shown', show); pin.classList.toggle('chair-words', show); }
+    const q = rise((intro - 5.4) / .8) * (1 - smooth(p / .12)); cue.style.opacity = q; cue.style.visibility = q ? 'visible' : 'hidden';
     renderer.render(scene, cam);
   }
 
@@ -179,12 +182,12 @@ function start(track, pin, canvas, copy, cue) {
   const toCopy = smoothly => scrollTo({ top: track.getBoundingClientRect().top + scrollY + span() - (parseFloat(getComputedStyle(pin).top) || 0), behavior: smoothly ? 'smooth' : 'auto' });
   cue.addEventListener('click', () => toCopy(true));
   copy.addEventListener('focusin', () => { if (scrolled() < .8) toCopy(false); }); // tabbing into the words brings them on screen
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); raf = 1; copy.removeAttribute('style'); window.LC_CHAIR?.off(); });
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); raf = 1; window.LC_CHAIR?.off(); });
   root.classList.add('chair-ready'); kick();
   window.LC_CHAIR.step = draw; // lets a preview film be made frame by frame
 }
 
 const track = document.getElementById('chairTrack'), $ = s => track.querySelector(s);
 if (track && document.documentElement.classList.contains('chair-on')) {
-  try { start(track, $('.chair-pin'), $('.chair-c'), $('.hero-copy'), $('.chair-cue')); } catch (e) { $('.hero-copy').removeAttribute('style'); window.LC_CHAIR?.off(); }
+  try { start(track, $('.chair-pin'), $('.chair-c'), $('.hero-copy'), $('.chair-cue')); } catch (e) { window.LC_CHAIR?.off(); }
 }
