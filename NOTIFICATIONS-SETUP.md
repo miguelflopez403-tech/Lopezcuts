@@ -76,6 +76,10 @@ You can choose per phone:
 - **Someone books online** (on by default)
 - **A client cancels** (on by default)
 
+- **New Heads up items** (on by default, needs `supabase/updates/2026-12-29-heads-up-alerts.sql`): a review to approve
+  (right away), a past booking still open (an hour after it ended), a client due for a cut and a birthday this week
+  (the day each first shows up). Each one sends once, phone only, and the last three only between 9 AM and 9 PM.
+
 Bookings you add yourself in the dashboard don't send a notification. Employees only get alerts for their own chair.
 
 ## If it doesn't work
