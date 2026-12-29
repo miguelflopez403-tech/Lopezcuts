@@ -277,11 +277,12 @@
   // Phones draw the pole at 30 frames a second (it turns slowly, so it looks the same) to keep scrolling and taps smooth.
   const MIN_FRAME = fine ? 0 : 30;
   let visible = true, last = 0, raf = 0;
-  const loop = now => { raf = 0; if (last && now - last < MIN_FRAME) { raf = requestAnimationFrame(loop); return; } const dt = Math.min(.05, (now - (last || now)) / 1000); last = now; draw(dt); if (visible && !document.hidden && !reduce) raf = requestAnimationFrame(loop); else last = 0; };
-  const kick = () => { if (!raf && visible && !document.hidden && !reduce) raf = requestAnimationFrame(loop); };
+  const loop = now => { raf = 0; if (last && now - last < MIN_FRAME) { raf = requestAnimationFrame(loop); return; } const dt = Math.min(.05, (now - (last || now)) / 1000); last = now; draw(dt); if (live_()) raf = requestAnimationFrame(loop); else last = 0; };
+  const live_ = () => visible && !document.hidden && !reduce && !document.querySelector('dialog[open]'); // rests while a booking sheet or photo is open on top of it
+  const kick = () => { if (!raf && live_()) raf = requestAnimationFrame(loop); };
   root.addEventListener('click', () => { if (live.state === 'open') document.getElementById('nextBtn')?.click(); });
   size(); if (window.LC_NEXT) onNext(window.LC_NEXT); addEventListener('resize', size); document.fonts?.ready.then(size);
   if ('IntersectionObserver' in window) new IntersectionObserver(es => { visible = es[0].isIntersecting; kick(); }).observe(root);
-  document.addEventListener('visibilitychange', kick);
+  document.addEventListener('visibilitychange', kick); document.addEventListener('close', kick, true);
   kick();
 })();
