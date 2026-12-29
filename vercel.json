@@ -23,6 +23,18 @@
       ]
     },
     {
+      "source": "/assets/(css|js)/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=120" }
+      ]
+    },
+    {
+      "source": "/assets/vendor/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=3600" }
+      ]
+    },
+    {
       "source": "/owner(.*)",
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" },

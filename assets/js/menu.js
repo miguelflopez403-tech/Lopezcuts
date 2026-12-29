@@ -1,6 +1,8 @@
 // Phone menu: a "Menu" button in the header that drops down a list of every page
 // and section, styled like the owner side's More list. Same list on every page.
 (() => {
+  // iPhones only show a button's pressed look when the page listens for touches.
+  document.addEventListener('touchstart', () => { }, { passive: true });
   const row = document.querySelector('#nav .nav-row');
   if (!row) return;
   const home = !!document.getElementById('sheet'); // the homepage has the booking sheet

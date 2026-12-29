@@ -15,6 +15,7 @@
   // ------------------------------------------------------------------
   // Time helpers (all business times are shown in the shop's time zone)
   // ------------------------------------------------------------------
+  const FMT = { parts: new Map(), time: new Map(), day: new Map() };
   const T = {
     tz: 'America/Denver',
     // Special days (like winter break in Virginia) can be in another time zone.
@@ -27,7 +28,9 @@
     zoneTag(dayOrDate) { const day = typeof dayOrDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dayOrDate) ? dayOrDate : T.day(dayOrDate); const z = T.tzOfDay(day); return z === T.tz ? '' : (TZ_SHORT[z] || ''); },
     setSpecial(rows) { const o = {}; (rows || []).forEach(r => { o[String(r.day).slice(0, 10)] = { timezone: r.timezone, place: r.place || '', services: r.service_ids || null }; }); T.special = o; },
     parts(date, tz = T.tz) {
-      const f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      // One date formatter per time zone, built once and reused (building one on every call made busy screens slow on phones).
+      let f = FMT.parts.get(tz);
+      if (!f) { f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }); FMT.parts.set(tz, f); }
       const o = {}; f.formatToParts(date).forEach(p => { o[p.type] = p.value; }); return o;
     },
     offset(date, tz = T.tz) {
@@ -43,12 +46,23 @@
       const o2 = T.offset(new Date(t), tz); if (o2 !== o1) t = guess - o2;
       return new Date(t);
     },
-    day(date, tz = T.tz) { const p = T.parts(new Date(date), tz); return `${p.year}-${p.month}-${p.day}`; },
+    day(date, tz = T.tz) {
+      // The same timestamp is asked about many times while a screen is drawn, so the answer is remembered.
+      const k = typeof date === 'string' ? date + '|' + tz : null;
+      if (k) { const c = FMT.day.get(k); if (c) return c; }
+      const p = T.parts(new Date(date), tz); const v = `${p.year}-${p.month}-${p.day}`;
+      if (k) { if (FMT.day.size > 20000) FMT.day.clear(); FMT.day.set(k, v); }
+      return v;
+    },
     today() { return T.day(new Date()); },
     addDays(day, n) { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); },
     weekday(day) { return new Date(day + 'T12:00:00Z').getUTCDay(); },
     minutes(date, tz = T.tzFor(date)) { const p = T.parts(new Date(date), tz); return (+p.hour % 24) * 60 + +p.minute; },
-    time(date, tz = T.tzFor(date)) { return new Date(date).toLocaleTimeString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }); },
+    time(date, tz = T.tzFor(date)) {
+      let f = FMT.time.get(tz);
+      if (!f) { f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }); FMT.time.set(tz, f); }
+      return f.format(new Date(date));
+    },
     date(date, opts = { weekday: 'short', month: 'short', day: 'numeric' }, tz = T.tzFor(date)) { return new Date(date).toLocaleDateString('en-US', { timeZone: tz, ...opts }); },
     dayLabel(day, opts = { weekday: 'short', month: 'short', day: 'numeric' }) { return new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', ...opts }); },
     hm(mins) { const h = Math.floor(mins / 60), m = mins % 60; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; },

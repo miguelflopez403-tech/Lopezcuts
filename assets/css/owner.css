@@ -371,14 +371,14 @@ dialog { border: 0; padding: 0; color: inherit; background: transparent; max-wid
 dialog::backdrop { background: rgb(8 7 6 / 55%); backdrop-filter: blur(3px); }
 .modal { width: min(560px, calc(100vw - 24px)); margin: auto; }
 .modal.wide { width: min(760px, calc(100vw - 24px)); }
-.modal[open] { animation: pop .3s var(--ease); }
+.modal[open] { animation: pop .18s var(--ease); }
 @keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.98); } }
 .modal-card, .drawer-card { background: var(--bg); border-radius: 18px; box-shadow: 0 30px 60px -20px rgb(0 0 0 / 50%); display: flex; flex-direction: column; max-height: calc(100dvh - 32px); }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 12px; border-bottom: 1px solid var(--line); }
 .modal-head h2 { font-size: 1.8rem; }
 .modal-body, .drawer-body { padding: 18px 20px 22px; overflow-y: auto; display: grid; gap: 14px; }
 .drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(520px, 100vw); }
-.drawer[open] { animation: slide .35s var(--ease); }
+.drawer[open] { animation: slide .22s var(--ease); }
 @keyframes slide { from { transform: translateX(40px); opacity: 0; } }
 .drawer-card { height: 100%; max-height: 100%; border-radius: 18px 0 0 18px; padding-top: env(safe-area-inset-top, 0px); }
 @media (max-width: 600px) { .drawer-card { border-radius: 0; } .modal { width: 100vw; margin: auto 0 0; } .modal-card { border-radius: 18px 18px 0 0; max-height: 92dvh; padding-bottom: env(safe-area-inset-bottom, 0px); } }
@@ -558,3 +558,21 @@ img.ref-big { width: 160px; max-width: 100%; aspect-ratio: 4 / 5; object-fit: co
 .rush-head .rush-k { font: 700 .72rem/1 var(--body, inherit); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .rush-head b { font-size: 1.35rem; line-height: 1.2; }
 .rush-sum { display: grid; gap: 4px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--gold); background: var(--gold-soft); line-height: 1.4; }
+
+/* ---------- Instant feel (2026-12-29) ---------- */
+/* No double-tap-zoom wait on anything you can press. */
+button, a, label, summary, select, input, .btn, .chip, [role="button"] { touch-action: manipulation; }
+/* Every press shows the moment the finger lands. */
+.icon-btn, .chip, .tabbar button, .side-nav button, .more-item, .appt, .sched-row, .mc-day, .mc-slot, .sd-slot, .ta-list button, tbody tr.click { -webkit-tap-highlight-color: transparent; }
+.icon-btn:active, .chip:active, .more-item:active, .mc-slot:active, .sd-slot:active { transform: scale(.96); }
+.tabbar button:active, .side-nav button:active { background: var(--side-2); color: var(--gold); }
+.appt:active { border-color: var(--gold); }
+.sched-row:active, .mc-day:active, .ta-list button:active, tbody tr.click:active, .more-item:active { background: var(--surface-2); }
+/* A button whose work is still going (saving, booking, loading) shows a moving line until it is done.
+   It only appears if the work takes longer than a blink. */
+.btn.busy:not(.fab), .icon-btn.busy { position: relative; cursor: progress; }
+.btn.busy::after, .icon-btn.busy::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: 3px; height: 2px; border-radius: 2px; background: currentColor; opacity: 0; transform-origin: 0 50%; animation: lc-busy .9s .12s ease-in-out infinite; pointer-events: none; }
+@keyframes lc-busy { 0% { opacity: .9; transform: scaleX(.08); } 60% { opacity: .9; transform: scaleX(1); } 100% { opacity: 0; transform: scaleX(1); } }
+/* Blurring the whole screen behind a pop-up is slow on phones; a plain dim opens at once. */
+@media (pointer: coarse) { dialog::backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; } }
+@media (prefers-reduced-motion: reduce) { .btn.busy::after, .icon-btn.busy::after { animation: none; opacity: .9; } }

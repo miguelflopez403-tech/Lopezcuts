@@ -304,13 +304,13 @@ section[id], footer[id] { scroll-margin-top: 72px; }
 dialog { border: 0; padding: 0; color: inherit; max-width: none; max-height: none; }
 dialog::backdrop { background: rgb(8 7 6 / 74%); }
 .sheet { width: min(620px, 100vw); height: min(780px, 100dvh); margin: auto; border-radius: 22px; background: var(--paper); color: var(--text); box-shadow: 0 40px 80px -20px rgb(0 0 0 / 60%); overflow: hidden; }
-.sheet[open] { animation: sheet-in .4s var(--ease); }
-.sheet[open]::backdrop { animation: fade .3s ease; }
+.sheet[open] { animation: sheet-in .26s var(--ease); }
+.sheet[open]::backdrop { animation: fade .2s ease; }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(28px) scale(.98); } }
 @keyframes fade { from { opacity: 0; } }
 @media (max-width: 640px) {
   .sheet { width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; }
-  .sheet[open] { animation: sheet-up .42s var(--ease); }
+  .sheet[open] { animation: sheet-up .3s var(--ease); }
   @keyframes sheet-up { from { transform: translateY(100%); } }
 }
 .sheet-inner { height: 100%; display: flex; flex-direction: column; }
@@ -325,7 +325,8 @@ dialog::backdrop { background: rgb(8 7 6 / 74%); }
 .sheet-body { flex: 1; overflow-y: auto; padding: 22px 20px 28px; overscroll-behavior: contain; }
 .step-anim > * + *, .step-anim > .done > * + * { margin-top: 0; }
 .step-anim { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.step-anim { animation: step-in .35s var(--ease); }
+.step-anim { animation: step-in .22s var(--ease); }
+.step-anim.still { animation: none; }
 @keyframes step-in { from { opacity: 0; transform: translateX(14px); } }
 .sheet-foot { display: flex; align-items: center; gap: 14px; padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--card); }
 .foot-sum { flex: 1; min-width: 0; font-size: .88rem; color: var(--muted); line-height: 1.35; }
@@ -547,7 +548,7 @@ dialog::backdrop { background: rgb(8 7 6 / 74%); }
 .car-prog { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; transform-origin: left; transform: scaleX(var(--p)); transition: transform .5s var(--ease); background: repeating-linear-gradient(-45deg, var(--pole-red) 0 6px, #f4f0e6 6px 9px, var(--pole-blue) 9px 15px, #f4f0e6 15px 18px); background-size: 25.5px 3px; animation: poleX 1.1s linear infinite; opacity: 0; }
 .car-chip.on .car-prog { opacity: 1; }
 @keyframes poleX { to { background-position: 25.5px 0; } }
-.car-track { transition: opacity .38s ease; }
+.car-track { transition: opacity .2s ease; }
 .car-track.swap { opacity: 0; }
 .car-card { animation: cardIn .6s var(--ease) both; animation-delay: var(--d, 0ms); }
 @keyframes cardIn { from { opacity: 0; transform: translateY(14px) scale(.97); } }
@@ -883,3 +884,15 @@ h2.split span.gold .w > span { background: var(--gold-foil); -webkit-background-
 .gold-band .book-note { color: #3a2c12; font-weight: 500; }
 @media (max-width: 600px) { .cta-act { justify-items: stretch; width: 100%; } .cta-act .btn { justify-content: center; } .book-note { font-size: .78rem; } }
 .book-note span { white-space: nowrap; }
+
+/* ---------- Instant feel (2026-12-29) ---------- */
+/* No double-tap-zoom wait on anything you can press. */
+button, a, label, summary, select, input, .btn, [role="button"] { touch-action: manipulation; }
+/* Choices in the booking sheet show the press the moment the finger lands. */
+.svc, .day, .slot, .chip { -webkit-tap-highlight-color: transparent; }
+.svc:active, .day:active, .slot:active, .chip:active { transform: scale(.98); }
+/* Going between Home, Portfolio and Products fades from one page to the next instead of flashing blank. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-group(root) { animation-duration: .18s; }
+}
