@@ -6,13 +6,17 @@
 .chair-on .chair-track { height: 215svh; }
 .chair-on .chair-pin { --bar: calc(64px + env(safe-area-inset-top, 0px)); position: sticky; top: var(--bar); height: calc(100svh - var(--bar) - var(--note, 0px)); overflow: hidden; }
 .chair-on .chair-c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.chair-on .hero-grid { position: relative; height: 100%; padding-block: 24px; }
+.chair-on .chair-c { animation: chair-in 1.4s ease both; }
+@keyframes chair-in { from { opacity: 0; } }
+.chair-on .hero-grid { position: relative; z-index: 1; height: 100%; padding-block: 24px; }
 .chair-on .hero-side { display: none; }
 .chair-on .hero-copy { opacity: 0; }
 .chair-on .nx { background: rgb(12 11 10 / 86%); box-shadow: none; }
-.chair-on .chair-cue { position: absolute; left: 50%; bottom: 10px; width: 48px; height: 48px; margin-left: -24px; display: grid; place-items: center; padding: 0; background: none; border: 0; color: #cfc6b4; opacity: 0; visibility: hidden; cursor: pointer; }
+.chair-on .chair-cue { position: absolute; z-index: 1; left: 50%; bottom: 10px; width: 48px; height: 48px; margin-left: -24px; display: grid; place-items: center; padding: 0; background: none; border: 0; color: #cfc6b4; opacity: 0; visibility: hidden; cursor: pointer; }
 .chair-cue svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; animation: chair-cue 2.4s ease-in-out infinite; }
 @keyframes chair-cue { 0%, 100% { transform: translateY(-3px); } 50% { transform: translateY(3px); } }
 @media (max-width: 900px) {
+  /* on phones the words sit over the chair, so a soft shade comes up behind them as they arrive */
+  .chair-on .chair-pin::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: var(--shade, 0); background: linear-gradient(180deg, rgb(0 0 0 / 55%), rgb(0 0 0 / 72%) 45%, rgb(0 0 0 / 55%)); }
   .chair-on .hero .lead { display: none; }
 }

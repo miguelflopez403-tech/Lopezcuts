@@ -48,13 +48,23 @@ function buildCape() {
   x.fillStyle = '#a88a52'; x.fillRect(30, 0, 5, 1000); x.fillRect(989, 0, 5, 1000); x.fillRect(30, 996, 964, 5);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const geo = new THREE.PlaneGeometry(1, 1, 56, 72), uv = geo.attributes.uv, n = uv.count, rest = new Float32Array(n * 3);
-  // where it lands: over the top of the back, down its front, across the seat and off the front edge
-  const lay = new THREE.CatmullRomCurve3([P(0, 3.5, -1.72), P(0, 4.6, -1.6), P(0, 4.98, -1.32), P(0, 4.8, -1), P(0, 3.6, -.78), P(0, 2.42, -.6), P(0, 2.26, -.2), P(0, 2.26, .95), P(0, 2.17, 1.24), P(0, 1.84, 1.5), P(0, 1.5, 1.78), P(0, 1.27, 1.92)], false, 'catmullrom', .35);
-  for (let i = 0; i < n; i++) { const u = uv.getX(i) * 2 - 1, v = 1 - uv.getY(i), q = lay.getPoint(v), a = Math.abs(u) * HALF, edge = v < .5 ? 1.06 : 1.2, over = Math.max(0, a - edge), hang = Math.max(over, v > .8 ? (v - .8) * 2 : 0);
-    const f = smooth((v - .74) / .26), b = Math.sin(clamp((v - .3) / .36) * Math.PI);
-    rest[i * 3] = Math.sign(u) * (Math.min(a, edge) + over * .22) + Math.sin(v * 21 + u * 5) * .03 * hang;
-    rest[i * 3 + 1] = Math.max(.42, q.y - over * (1.05 - .75 * smooth((v - .66) / .3)));
-    rest[i * 3 + 2] = q.z + Math.sin(a * 9 + v * 6) * .05 * hang + (Math.sin(u * 10.5 + .6) * .06 + Math.sin(u * 17) * .025 + .03) * f + (.05 + Math.sin(u * 7 + v * 5) * .045 + Math.sin(u * 13 - v * 4) * .018) * b; }
+  // Where it lands: fastened at the neck and draped the way it sits on someone in the chair. Round over the shoulders,
+  // down the chest, across the lap and over the knees, out over the armrests, and hanging free below. Nothing is under
+  // it; the shape alone says someone is.
+  const line = new THREE.CatmullRomCurve3([[4.5, -.5], [4.38, -.36], [4.02, -.14], [3.45, .04], [3.04, .34], [2.94, .8], [2.94, 1.22], [2.62, 1.6], [2.0, 1.74], [1.3, 1.78]].map(([y, z]) => P(0, y, z)), false, 'catmullrom', .5);
+  const bell = (x, c, w) => { const d = (x - c) / w; return Math.exp(-d * d); };
+  for (let i = 0; i < n; i++) { const u = uv.getX(i) * 2 - 1, v = 1 - uv.getY(i), q = line.getPointAt(v), a = Math.abs(u) * mix(1.3, 1.95, smooth(v / .3)), sg = Math.sign(u) || 1;
+    const torso = 1 - smooth((v - .3) / .14), body = mix(.98, .8, smooth((v - .5) / .2));   // half width of what is under it
+    const k = Math.min(1, a / body), over = Math.max(0, a - body);
+    // on the body: shoulders slope away and round back, the lap sags a little between two knees
+    let y = q.y - mix(.05, mix(.14, .3, smooth(v / .2)), torso) * k * k + .1 * bell(a, 0, .26) * (1 - smooth(v / .1)) + .13 * bell(a, .4, .2) * bell(v, .6, .1) - .05 * bell(a, 0, .2) * bell(v, .52, .1), z = q.z - mix(0, .34, torso) * k * k, x = Math.min(a, body);
+    if (over > 0) { // off the side of the body: straight down, or out across the armrest first where there is one
+      const arm = smooth((q.z + .95) / .25) * (1 - smooth((q.z - .7) / .35)), d1 = Math.hypot(1.16 - x, y - 3.09), t1 = Math.min(1, over / d1), o2 = Math.max(0, over - d1), t2 = Math.min(1, o2 / .44), o3 = Math.max(0, o2 - .44);
+      const ax = mix(x, 1.16, t1) + .44 * t2 + o3 * .08, ay = mix(y, 3.09, t1) - o3 * .97, fx = x + over * .3, fy = y - over * .93;
+      x = mix(fx, ax, arm); y = mix(fy, ay, arm); z += Math.sin(over * 7 + v * 9) * .05 * Math.min(1, over * 2); }
+    // soft folds: a few long ones where it hangs below the knees, and a faint unevenness everywhere so it never reads as a board
+    const hang = smooth((v - .7) / .2); z += (Math.sin(u * 9.5 + .6) * .075 + Math.sin(u * 16) * .03) * hang + Math.sin(u * 5 + v * 7) * .018; y += Math.sin(u * 7 - v * 11) * .014 - Math.abs(Math.sin(u * 9.5 + .6)) * .05 * smooth((v - .92) / .08);
+    rest[i * 3] = sg * x; rest[i * 3 + 1] = Math.max(.5, y); rest[i * 3 + 2] = z; }
   const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map, metalness: .15, roughness: .42, side: THREE.DoubleSide })); mesh.frustumCulled = false; mesh.visible = false;
   const out = k => 1 - Math.pow(1 - clamp(k), 3), pos = geo.attributes.position; let settled = false;
   // Thrown the way a barber does it: held by the top edge at the head of the chair, flicked forward in one wave, then it
@@ -73,9 +83,11 @@ function buildCape() {
     pos.needsUpdate = true; geo.computeVertexNormals(); settled = last; } };
 }
 
-// The pole as a light: a slim frosted tube lit from inside, one soft stripe turning through it, plain black caps.
-function buildLamp() {
-  const g = new THREE.Group(), len = 4.5, r = .27, cap = metal(0x141312, 1, .3);
+// The pole as a light: a slim frosted tube lit from inside with a soft stripe turning through it.
+// look 0 is the plain tube. 1 adds a gold crown and base. 2 winds a gold ribbon round the light. 3 has both.
+const GOLD = 0xbd9c5e;
+function buildLamp(look) {
+  const g = new THREE.Group(), len = 4.5, r = .27, dark = metal(0x141312, 1, .3), gold = metal(GOLD, 1, .3), crown = look === 1 || look === 3, ribbon = look >= 2;
   const tube = new THREE.ShaderMaterial({ uniforms: { power: { value: 0 }, phase: { value: 0 } },
     vertexShader: 'varying vec2 vUv; varying vec3 vN, vV; void main() { vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }',
     fragmentShader: `varying vec2 vUv; varying vec3 vN, vV; uniform float power, phase;
@@ -84,12 +96,27 @@ function buildLamp() {
         vec3 lit = mix(vec3(.80, .62, .36), vec3(1., .93, .79), pow(f, .8)), dim = vec3(.20, .145, .075) * (.35 + .65 * f);
         gl_FragColor = vec4(mix(dim, lit, s) * (.72 + .28 * ends) * power, 1.); }` });
   g.add(new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 64, 1, true), tube));
-  for (const e of [-1, 1]) { const c = new THREE.Mesh(new THREE.LatheGeometry([[0, -.03], [r * 1.12, -.03], [r * 1.12, .12], [r * .95, .22], [r * .55, .29], [0, .3]].map(p => V2(...p)), 64), cap); c.position.y = e * len / 2; if (e < 0) c.rotation.x = Math.PI; g.add(c); }
+  const lathe = (pts, m, y, flip) => { const o = new THREE.Mesh(new THREE.LatheGeometry(pts.map(p => V2(p[0] * r, p[1])), 64), m); o.position.y = y; if (flip) o.rotation.x = Math.PI; g.add(o); return o; };
+  const plain = [[0, -.03], [1.12, -.03], [1.12, .12], [.95, .22], [.55, .29], [0, .3]];
+  if (crown) { // a collar, a dome and a small ball on top; a collar, a cup and a drop underneath
+    const collar = [[0, -.04], [1.2, -.04], [1.26, 0], [1.26, .09], [1.16, .13], [0, .13]];
+    lathe(collar, gold, len / 2); lathe(Array.from({ length: 13 }, (_, i) => [Math.cos(i / 12 * Math.PI / 2) * 1.08, .13 + Math.sin(i / 12 * Math.PI / 2) * .3]), gold, len / 2);
+    lathe([[0, .42], [.2, .43], [.16, .5], [.3, .54], [0, .54]], gold, len / 2); const ball = new THREE.Mesh(new THREE.SphereGeometry(r * .5, 32, 20), gold); ball.position.y = len / 2 + .66; g.add(ball);
+    lathe(collar, gold, -len / 2, true); lathe([[0, .13], [1.08, .13], [.96, .26], [.6, .4], [.24, .47], [.2, .55], [0, .55]], gold, -len / 2, true); const drop = new THREE.Mesh(new THREE.SphereGeometry(r * .3, 24, 16), gold); drop.position.y = -len / 2 - .62; g.add(drop);
+  } else { lathe(plain, dark, len / 2); lathe(plain, dark, -len / 2, true); }
+  let wrap = null;
+  if (ribbon) { // two gold bands lying in the dark stripes, so the pole reads as light and gold; they turn with the stripes
+    const R = r + .016, wide = .3, steps = 240, pos = [], idx = [];
+    for (let b = 0; b < 2; b++) { const base = pos.length / 3; for (let i = 0; i <= steps; i++) { const f = i / steps, y = mix(-len / 2 + wide / 2 + .02, len / 2 - wide / 2 - .02, f), a = TAU * (.25 + b / 2 - 2.5 * (y / len + .5));
+        pos.push(Math.sin(a) * R, y - wide / 2, Math.cos(a) * R, Math.sin(a) * R, y + wide / 2, Math.cos(a) * R); }
+      for (let i = 0; i < steps; i++) { const o = base + i * 2; idx.push(o, o + 2, o + 1, o + 1, o + 2, o + 3); } }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); rg.setIndex(idx); rg.computeVertexNormals(); wrap = new THREE.Mesh(rg, metal(GOLD, 1, .34)); g.add(wrap); }
   const wash = new THREE.MeshBasicMaterial(glow(Array.from({ length: 11 }, (_, i) => [i / 10, (smooth(1 - i / 10) * .5).toFixed(3)]))), wall = new THREE.Mesh(new THREE.PlaneGeometry(5, len * 1.9), wash); wall.position.z = -1.6; g.add(wall);
   const lights = [-.3, .3].map(k => { const l = new THREE.PointLight(0xffdca6, 0, 0, 1.6); l.position.set(-.1, len * k, .5); g.add(l); return l; });
-  return { g, set(power, phase) { tube.uniforms.power.value = power; tube.uniforms.phase.value = phase; wash.opacity = .42 * power; for (const l of lights) l.intensity = 28 * power; } };
+  return { g, set(power, phase) { tube.uniforms.power.value = power; tube.uniforms.phase.value = phase; if (wrap) wrap.rotation.y = Math.PI * phase; wash.opacity = .42 * power; for (const l of lights) l.intensity = (ribbon ? 34 : 28) * power; } };
 }
 
+const LOOK = 1; // which pole the homepage shows; ?pole=1 to 4 previews the others
 function start(track, pin, canvas, copy, cue) {
   const fine = matchMedia('(hover: hover) and (pointer: fine)').matches, root = document.documentElement;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -98,7 +125,7 @@ function start(track, pin, canvas, copy, cue) {
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .03).texture; pm.dispose(); scene.environmentIntensity = .26;
   const key = new THREE.DirectionalLight(0xfff1d0, .3), rim = new THREE.DirectionalLight(0xf3efe8, 1.5); key.position.set(-4, 7, 9); rim.position.set(-6, 6, -4); scene.add(key, rim);
 
-  const chair = buildChair(), cape = buildCape(), lamp = buildLamp(); chair.turn.add(cape.mesh); lamp.g.position.set(2.5, 4.1, -.5); scene.add(chair.g, lamp.g);
+  const pick = +new URLSearchParams(location.search).get('pole'), chair = buildChair(), cape = buildCape(), lamp = buildLamp(pick >= 1 && pick <= 4 ? pick - 1 : LOOK); chair.turn.add(cape.mesh); lamp.g.position.set(2.5, 4.1, -.5); scene.add(chair.g, lamp.g);
   const pool = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 7), new THREE.MeshBasicMaterial(glow([[0, .34], [.25, .22], [.55, .07], [.8, .015], [1, 0]]))); pool.rotation.x = -Math.PI / 2; pool.position.set(.9, -.01, .1); pool.renderOrder = -1; scene.add(pool);
   // a few specks of dust in the light
   const seed = Array.from({ length: 44 }, () => [1 + Math.random() * 3, Math.random() * 6, -1 + Math.random() * 3, Math.random() * TAU]), dustPos = new THREE.BufferAttribute(new Float32Array(seed.length * 3), 3);
@@ -118,33 +145,31 @@ function start(track, pin, canvas, copy, cue) {
 
   function draw(dt) {
     const goalP = scrolled(); p += (goalP - p) * (dt ? 1 - Math.exp(-dt * 8) : 1); if (Math.abs(goalP - p) < .0004) p = goalP;
-    t += dt; intro += dt; phase += dt * .16;
+    t += dt; phase += dt * .16; if (!root.classList.contains('intro-on')) intro += dt; // the entrance waits for the logo intro to clear
     // if someone scrolls on before the entrance is over, it finishes quickly rather than holding them up
     if (p > .12 && intro < 7) intro += dt * 2.5;
     const goal = .34 + Math.sin(t * .5) * .05; vel += ((goal - spin) * 5.5 - vel * 3.4) * dt; spin += vel * dt; chair.turn.rotation.y = spin;
-    cape.pose((intro - 1.7) / 3.1, t);
-    const on = smooth(intro / 1.8), g = smooth(p / .8), dim = on * (1 - (wide ? .3 : .8) * smooth((p - .25) / .4)), w = smooth((intro - 4.4) / 1.3);
+    cape.pose((intro - 2) / 3.1, t);
+    const on = smoother(intro / 3), g = smooth(p / .8), dim = on, w = smooth((intro - 4.4) / 1.3); // the light comes up once, slowly, and then stays steady
     lamp.set(dim, phase); pool.material.opacity = dim; dust.material.opacity = .55 * dim;
     word.material.opacity = w * (1 - smooth(p / .2)); word.position.set(0, 6.36 + .14 * w, -.6);
     seed.forEach(([x, y, z, f], i) => dustPos.setXYZ(i, x + Math.sin(t * .13 + f) * .3, (y + t * .05) % 6 + .3, z + Math.cos(t * .1 + f) * .3)); dustPos.needsUpdate = true;
-    scene.environmentRotation.y = t * .04; renderer.toneMappingExposure = (.5 + .6 * smooth((intro - .2) / 2)) * (1 - (wide ? .1 : .45) * smooth((p - .25) / .4));
+    scene.environmentRotation.y = t * .04; renderer.toneMappingExposure = .35 + .75 * on;
     // one long move back from the light; then the scroll slides the chair aside for the words (wide) or moves in on it (phone)
     const k = smoother(intro / 5), x = mix(1.5, CX, k), y = mix(1.5, MID + 1.7, k), z = mix(dist * .5, dist, k), tx = mix(2.1, CX, k), ty = mix(4.5, MID, k);
     if (wide) { cam.position.set(mix(x, CX - off - .6, g), mix(y, 4.6, g), mix(z, dist * .9, g)); cam.lookAt(mix(tx, CX - off, g), mix(ty, MID, g), 0); }
     else { cam.position.set(mix(x, -1.9, g), mix(y, 4.1, g), mix(z, dist * .46, g)); cam.lookAt(mix(tx, .35, g), mix(ty, 3.1, g), 0); }
-    const c = smooth((p - .42) / .34); if (c !== copyOn) { copyOn = c; copy.style.opacity = c; copy.style.transform = c < 1 ? `translateY(${((1 - c) * 24).toFixed(1)}px)` : ''; copy.style.pointerEvents = c > .6 ? '' : 'none'; }
+    const c = smooth((p - .42) / .34); if (c !== copyOn) { copyOn = c; pin.style.setProperty('--shade', c.toFixed(3)); copy.style.opacity = c; copy.style.transform = c < 1 ? `translateY(${((1 - c) * 24).toFixed(1)}px)` : ''; copy.style.pointerEvents = c > .6 ? '' : 'none'; }
     const q = smooth((intro - 5.4) / .8) * (1 - smooth(p / .12)); cue.style.opacity = q; cue.style.visibility = q ? 'visible' : 'hidden';
     renderer.render(scene, cam);
   }
 
-  let raf = 0, last = 0, seen = true, slow = 0, count = 0, skip = false;
+  let raf = 0, last = 0, seen = true, slow = 0, count = 0;
   const live = () => seen && !document.hidden && !document.querySelector('dialog[open]');
   const loop = now => { raf = 0; if (!live()) { last = 0; return; } raf = requestAnimationFrame(loop);
-    // on phones, once everything is still, draw every other frame to spare the battery
-    skip = !fine && intro > 9 && scrolled() === p && !skip; if (skip) return;
     const gap = last ? now - last : 16; last = now; draw(Math.min(.05, gap / 1000));
     // a phone that cannot keep up gets a slightly softer picture instead of a choppy one
-    if (intro < 9 && intro > .5) { count++; if (gap > 24) slow++; if (count === 45) { if (slow > 15 && ratio > 1) { ratio = Math.max(1, ratio * .75); renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); } count = slow = 0; } } };
+    if (intro < 9 && intro > .5) { count++; if (gap > 24) slow++; if (count === 45) { if (slow > 15 && ratio > 1) { ratio = Math.max(1, ratio * .75); renderer.setPixelRatio(ratio); renderer.setSize(W, H, false); draw(0); } count = slow = 0; } } }; // redrawn at once, so the change never shows as a blank frame
   const kick = () => { if (!raf && live()) raf = requestAnimationFrame(loop); };
   new ResizeObserver(size).observe(pin); size();
   // while the news bar sits above the menu, make the opening shorter by its height so all of it fits on the first screen
