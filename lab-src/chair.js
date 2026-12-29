@@ -43,46 +43,46 @@ function buildChair() {
 }
 
 // The cape: satin black with one thin gold line along the hem.
-const HALF = 1.62;
+const FAST = 1.2; // the whole opening runs this much quicker than first built (his ask, 12-29)
 function buildCape() {
   const c = document.createElement('canvas'); c.width = c.height = 1024; const x = c.getContext('2d'); x.fillStyle = '#211f1e'; x.fillRect(0, 0, 1024, 1024);
   x.fillStyle = '#a88a52'; x.fillRect(30, 0, 5, 1000); x.fillRect(989, 0, 5, 1000); x.fillRect(30, 996, 964, 5);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const geo = new THREE.PlaneGeometry(1, 1, 72, 96), uv = geo.attributes.uv, n = uv.count, rest = new Float32Array(n * 3);
-  // Where it lands: the way a cape sits on someone in the chair, with room under it. A neat collar, one smooth bell over
-  // the shoulders and out across both armrests, a gentle slope from chest to knees, then a skirt that turns the corners
-  // and runs back along the sides with a level hem and a few wide, evenly spaced folds. Nothing is under it.
+  const geo = new THREE.PlaneGeometry(1, 1, 72, 96), uv = geo.attributes.uv, n = uv.count, rest = new Float32Array(n * 3), cyl = new Float32Array(n * 2);
+  // Where it lands: the way a cape sits on a client. Snug at the neck, over the shoulders, then one taut slope out to the
+  // arm of the chair on each side and down the lap to the knees. Past those edges it hangs as a single curtain that
+  // turns the front corners, with evenly spaced folds and a level hem. Nothing is under it; the shape says someone is.
   const line = new THREE.CatmullRomCurve3([[4.55, -.45], [4.38, -.3], [4.02, -.06], [3.58, .26], [3.26, .66], [3.1, 1.02], [3.0, 1.3], [2.62, 1.62], [1.95, 1.72], [1.3, 1.74]].map(([y, z]) => P(0, y, z)), false, 'catmullrom', .5);
-  const ARM = 3.12, bell = (x, c, w) => { const d = (x - c) / w; return Math.exp(-d * d); };
-  // The top is the bell over the body, running flat across both armrests and out to the knees. Past its side and front
-  // edges the cloth hangs as one curtain that turns the front corners, so no part of the chair shows through a gap.
-  const L = line.getLength(), XE = 1.6; let ve = .4; while (line.getPointAt(ve).z < 1.3 && ve < .9) ve += .005; const E0 = line.getPointAt(ve), OZ = (1 - ve) * L;
+  const ARM = 3.12, SW = .6, XE = 1.6, ZC = -1, bell = (x, c, w) => { const d = (x - c) / w; return Math.exp(-d * d); };
+  const L = line.getLength(); let ve = .4; while (line.getPointAt(ve).z < 1.3 && ve < .9) ve += .005; const E0 = line.getPointAt(ve), OZ = (1 - ve) * L;
   const side = d => { const th = Math.min(d / .12, Math.PI / 2), dr = Math.max(0, d - .12 * Math.PI / 2); return [.12 * Math.sin(th) + dr * .05, .12 * (1 - Math.cos(th)) + dr]; };
   const front = d => { const f = line.getPointAt(Math.min(1, ve + d / L)); return [f.z - E0.z, E0.y - f.y]; };
-  for (let i = 0; i < n; i++) { const u = uv.getX(i) * 2 - 1, v = 1 - uv.getY(i), A = mix(1.3, 3, smooth(v / .3)), a = Math.abs(u) * A, sg = Math.sign(u) || 1;
-    const vt = Math.min(v, ve), q = line.getPointAt(vt), k = Math.min(1, a / 1.2), ox = Math.max(0, a - XE), oz = Math.max(0, v - ve) * L;
-    let x = Math.min(a, XE), y = ARM + (q.y - ARM) * (1 - Math.pow(k, mix(4.2, 2.6, smooth(vt / .42)))) + .07 * bell(a, 0, .3) * (1 - smooth(v / .08)), z = q.z - .3 * k * k * (1 - smooth((vt - .2) / .25));
+  for (let i = 0; i < n; i++) { const u = uv.getX(i) * 2 - 1, v = 1 - uv.getY(i), A = mix(1.3, 3.3, smooth(v / .3)), a = Math.abs(u) * A, sg = Math.sign(u) || 1;
+    const vt = Math.min(v, ve), q = line.getPointAt(vt), at = Math.min(a, XE), ox = Math.max(0, a - XE), oz = Math.max(0, v - ve) * L, tl = clamp((at - SW) / (XE - SW));
+    // the top: level across the shoulders, then a taut line with a little sag down to the arm of the chair
+    let x = at, y = at <= SW ? q.y - .05 * (at / SW) ** 2 : mix(q.y - .05, ARM, Math.pow(tl, 1.4)) - .07 * Math.sin(Math.PI * tl) * clamp((q.y - ARM) / 1.2), z = q.z - .3 * (at / XE) ** 2 * (1 - smooth((vt - .2) / .25));
+    const dv = vt * L, reach = Math.hypot(at, dv);                                                    // collar, two knees, and faint creases that fan out from the neck the way pulled cloth does
+    y += .07 * bell(a, 0, .3) * (1 - smooth(v / .08)) + .06 * bell(a, .5, .24) * bell(v, ve, .09) + .02 * Math.cos(Math.atan2(at, dv) * 17) * smooth((reach - .5) / .9) * (1 - smooth((vt - ve + .14) / .14)) * (1 - tl * tl);
     if (ox > 0 || oz > 0) { const ph = Math.atan2(oz, ox), c = Math.cos(ph), sn = Math.sin(ph), OX = A - XE; let d = Math.hypot(ox, oz);
       if (ox > 0 && oz > 0) d *= 1 / Math.hypot(c / OX, sn / OZ) / Math.min(OX / c, OZ / sn);          // round the cloth's corner so the hem runs level round it
       const w = smooth(ph / (Math.PI / 2)), so = side(d), fo = front(d), down = mix(so[1], fo[1], w), per = ox > 0 ? XE + (oz > 0 ? (Math.PI / 2 - ph) * .5 : Math.PI / 4 + E0.z - q.z) : a;
-      const out = mix(so[0], fo[0], w) + .07 * smooth(down / 1.3) * Math.cos(per * 10.5);              // wide, even folds that deepen toward the hem
+      const out = mix(so[0], fo[0], w) + smooth(down / 1.3) * (oz > 0 ? 1 : smooth((v - .08) / .22)) * (.07 * Math.cos(per * 10.5) + .013 * Math.cos(per * 24.2 + 1.1)) + .05 * bell(a, .5, .3) * w * (1 - smooth(down / 1.1));   // even folds that deepen toward the hem; shins under the front
       x += out * c; y -= down; z += out * sn; }
-    rest[i * 3] = sg * x; rest[i * 3 + 1] = Math.max(.5, y); rest[i * 3 + 2] = z; }
-  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map, metalness: .1, roughness: .5, side: THREE.DoubleSide })); mesh.frustumCulled = false; mesh.visible = false;
-  const out = k => 1 - Math.pow(1 - clamp(k), 3), pos = geo.attributes.position; let settled = false;
-  // Thrown the way a barber does it: held by the top edge at the head of the chair, flicked forward in one wave, then it
-  // floats down on its own air and settles. s runs 0 to 1 over the throw, and past 1 while the last ripple dies away.
+    y = Math.max(.5, y); rest[i * 3] = sg * x; rest[i * 3 + 1] = y; rest[i * 3 + 2] = z; cyl[i * 2] = Math.atan2(sg * x, z - ZC); cyl[i * 2 + 1] = Math.hypot(x, z - ZC); }
+  const mesh = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ map, metalness: 0, roughness: .56, sheen: .6, sheenRoughness: .5, sheenColor: 0x2c2823, side: THREE.DoubleSide })); mesh.frustumCulled = false; mesh.visible = false;
+  const pos = geo.attributes.position; let settled = false;
+  // Thrown the way a barber does it: swung in from behind one shoulder, round the front of the client in one sweep, opening
+  // as it goes, then it comes down and settles. It starts above the picture, so it is never seen popping into place.
+  // s runs 0 to 1 over the throw, and past 1 while the last ripple dies away.
   return { mesh, pose(s, t) {
     mesh.visible = s > 0; if (s < 1) settled = false; if (s <= 0 || settled) return;
     const last = s > 2.6;
-    for (let i = 0; i < n; i++) { const u = uv.getX(i) * 2 - 1, v = 1 - uv.getY(i);
-      const open = smooth((s * 2.3 - v * .75) / .95), fall = last ? 1 : out((s - .36 - v * .16) / .56) * smooth((s - .3) / .25), air = Math.sin(Math.min(1, fall) * Math.PI);
-      let px = mix(u * .22, u * HALF * (.9 + .1 * v), open), py = mix(5.5 - v * .5, 5.35 + Math.sin(v * Math.PI * .9) * 1.05 - v * .55 + Math.sin(v * 6.5 - s * 13) * .1 * (1 - open * .5), open), pz = mix(-1.55 - v * .12, -1.5 + v * 3.9, open);
-      // the middle leads and the corners trail, with folds running through it, so it reads as cloth and not a board
-      const loose = open * (1 - fall) * smooth(v * 2.5), side = u * u; py += (-side * .75 + Math.sin(u * 6 + s * 7) * .09 + Math.sin(u * 11 - v * 5 + s * 9) * .05) * loose; pz += (-side * .7 + Math.sin(u * 5 - s * 6) * .08) * loose; px *= 1 - .1 * loose * v;
+    for (let i = 0; i < n; i++) { const u = uv.getX(i) * 2 - 1, v = 1 - uv.getY(i), k = last ? 1 : clamp(s * 1.15 - .12 * v), sw = smoother(clamp(k / .62)), fl = Math.sin(Math.PI * clamp(k / .62)), wr = smoother(clamp((k - .5) / .5));
+      // in the air it is a hanging sheet that swings round the chair, hem trailing and flaring; then it closes in on the body
+      const thA = mix(-3.3, 0, sw) + u * .8, rA = 2.2 + .45 * v * fl + Math.sin(u * 5 + s * 9) * .06 * fl * v + Math.cos(u * 14) * .07, yA = 4.9 - v * 3 + 6.5 * (1 - smoother(clamp(k / .34))) + Math.sin(u * 7 - s * 8 + v * 4) * .05 * fl;
+      const th = mix(thA, cyl[i * 2], wr), r = mix(rA, cyl[i * 2 + 1], wr);
       const rip = s > .9 && !last ? Math.sin(v * 8 - t * 4.5 + u * 1.5) * .028 * Math.exp(-(s - .9) * 4.5) * smooth((s - .9) / .1) * Math.min(1, v * 3) : 0;
-      px = mix(px, rest[i * 3], fall); py = mix(py, rest[i * 3 + 1], fall) + (1 - u * u) * Math.sin(v * Math.PI) * .42 * air + rip; pz = mix(pz, rest[i * 3 + 2], fall) + rip;
-      pos.setXYZ(i, px, py, pz); }
+      pos.setXYZ(i, r * Math.sin(th), mix(yA, rest[i * 3 + 1], wr) + rip, ZC + r * Math.cos(th) + rip); }
     pos.needsUpdate = true; geo.computeVertexNormals(); settled = last; } };
 }
 
@@ -162,10 +162,10 @@ function start(track, pin, canvas, copy, cue) {
 
   function draw(dt) {
     const goalP = scrolled(); p += (goalP - p) * (dt ? 1 - Math.exp(-dt * 8) : 1); if (Math.abs(goalP - p) < .0004) p = goalP;
-    t += dt; phase += dt * .16; if (!root.classList.contains('intro-on')) intro += dt; // the entrance waits for the logo intro to clear
+    t += dt; phase += dt * .16; if (!root.classList.contains('intro-on')) intro += dt * FAST; // the entrance waits for the logo intro to clear
     // if someone scrolls on before the entrance is over, it finishes quickly rather than holding them up
     if (p > .12 && intro < 7) intro += dt * 2.5;
-    const goal = .34 + Math.sin(t * .5) * .05; vel += ((goal - spin) * 5.5 - vel * 3.4) * dt; spin += vel * dt; chair.turn.rotation.y = spin;
+    const goal = .34 + Math.sin(t * .5) * .05; { const d = dt * FAST; vel += ((goal - spin) * 5.5 - vel * 3.4) * d; spin += vel * d; } chair.turn.rotation.y = spin;
     cape.pose((intro - 2) / 3.1, t);
     const on = smoother(intro / 3), g = smooth(p / .8), dim = on, w = rise((intro - 4.4) / .9); // the light comes up once, slowly, and then stays steady
     lamp.set(dim, phase); pool.material.opacity = dim; dust.material.opacity = .55 * dim;

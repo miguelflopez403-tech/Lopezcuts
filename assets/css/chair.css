@@ -6,7 +6,7 @@
 .chair-on .chair-track { height: 215svh; }
 .chair-on .chair-pin { --bar: calc(65px + env(safe-area-inset-top, 0px)); /* the menu bar: 64px and its 1px rule */ position: sticky; top: var(--bar); height: calc(100svh - var(--bar) - var(--note, 0px)); overflow: hidden; }
 .chair-on .chair-c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.chair-on .chair-c { animation: chair-in 1.4s var(--ease) both; }
+.chair-on .chair-c { animation: chair-in 1.15s var(--ease) both; }
 @keyframes chair-in { from { opacity: 0; } }
 .chair-on .hero-grid { position: relative; z-index: 1; height: 100%; padding-block: 24px; }
 .chair-on .hero-side { display: none; }
