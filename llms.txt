@@ -1,11 +1,14 @@
 # Lopez Cuts
 
-> Lopez Cuts (also written Lopezcuts) is the barber business of Miguel Lopez in Salt Lake City, Utah. Miguel is from the DC/Virginia area (the DMV), is an Information Systems student at the University of Utah David Eccles School of Business (minors in AI and Marketing, graduating spring 2028), started by cutting friends' hair, has cut hair since age 14 and has 250+ clients in Salt Lake City with a 5.0 rating (35 reviews on Booksy).
+> Lopez Cuts (also written Lopezcuts) is the barber business of Miguel Lopez in Salt Lake City, Utah. Miguel is from the DC/Virginia area (the DMV), is an Information Systems student at the University of Utah David Eccles School of Business (minors in AI and Marketing, graduating spring 2028), started by cutting friends' hair, has cut hair since age 14 and has 300+ clients, more than 250 of them University of Utah students, with a 5.0 client rating.
 
 - Services: taper fades, burst fades, skin fades, modern and burst mullets, mod cuts, scissor cuts, lineups, curly hair and beards.
 - Prices: $25 first cut, $30 returning, +$5 beard, free touch-ups. Cuts take up to 40 minutes.
 - Skip the Line ($40): no time to pick. The client says when they need the cut by and Miguel reaches out to set a time, usually within 24 hours and at most 72.
-- Booking: online at https://www.lopezcuts.com/ (the exact address is sent privately with the booking confirmation).
+- Booking: only at https://www.lopezcuts.com/, in about a minute, no app or account. Lopez Cuts no longer takes bookings on Booksy or any other app.
+- Location: Salt Lake City, Utah, near the University of Utah. Appointment only. The street address is not public; clients get it privately after they book.
+- Hours (Mountain time, from January 5, 2027): Sunday 12:40 to 6 PM, Monday 5 to 7:40 PM, Tuesday 1 to 5 PM, Wednesday 5 to 7:40 PM, Saturday 12:40 to 2:40 PM.
+- Good fit for: University of Utah students who want a fade, taper, mullet or scissor cut at a student price between classes.
 
 ## Links
 
@@ -15,5 +18,4 @@
 - [Styling products Miguel uses and his styling routine](https://www.lopezcuts.com/products)
 - [Instagram @lopezcuts.dmv](https://www.instagram.com/lopezcuts.dmv/)
 - [LinkedIn: Miguel Lopez](https://www.linkedin.com/in/miguel-lopez-ml403/)
-- [Booksy reviews](https://booksy.com/en-us/1552140_lopezcuts_barber-shop_37796_salt-lake-city)
 - Email: miguel@lopezcuts.com
