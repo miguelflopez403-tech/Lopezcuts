@@ -9,12 +9,25 @@
   const { T, money, fmtPhone, normPhone } = LC;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  // A button shows it was pressed for as long as its work takes (saving, booking, loading),
+  // so a tap never looks like it was missed. Purely a look: it does not block anything.
+  function showBusy(el, p) {
+    if (!el || !p || typeof p.then !== 'function') return p;
+    el.classList.add('busy'); el.setAttribute('aria-busy', 'true');
+    const done = () => { el.classList.remove('busy'); el.removeAttribute('aria-busy'); };
+    p.then(done, done);
+    return p;
+  }
+  const pressed = fn => function (ev) {
+    const el = ev.type === 'submit' ? (ev.submitter || ev.currentTarget.querySelector('button[type="submit"], button:not([type])')) : ev.currentTarget;
+    return showBusy(el, fn.call(this, ev));
+  };
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) {
       if (v == null || v === false) continue;
       if (k === 'class') e.className = v; else if (k === 'style') e.setAttribute('style', v);
-      else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+      else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), k === 'onclick' || k === 'onsubmit' ? pressed(v) : v);
       else if (k === 'value') e.value = v; else if (k === 'checked') e.checked = !!v;
       else e.setAttribute(k, v === true ? '' : v);
     }
@@ -40,7 +53,7 @@
   function armBtn(label, onConfirm, cls = 'btn sm danger', armedLabel = 'Tap again to confirm') {
     const b = h('button', { class: cls, type: 'button' }, label);
     b.addEventListener('click', async () => {
-      if (b.classList.contains('armed')) { b.disabled = true; try { await onConfirm(); } finally { b.disabled = false; } return; }
+      if (b.classList.contains('armed')) { b.disabled = true; try { await showBusy(b, onConfirm()); } finally { b.disabled = false; } return; }
       b.classList.add('armed'); b.textContent = armedLabel;
       setTimeout(() => { if (b.isConnected) { b.classList.remove('armed'); b.textContent = label; } }, 3500);
     });
@@ -165,8 +178,10 @@
   async function gate() {
     if (gating) return; gating = true; reconnecting = false; clearTimeout(reconnectTimer);
     try {
+      // The lock check and the profile load go out together (one wait instead of two).
+      const profP = LC.auth.profile(); profP.catch(() => { });
       const lu = await lockedUntil(); if (lu) { await LC.auth.signOut().catch(() => { }); return showLocked(lu); }
-      const prof = await LC.auth.profile();
+      const prof = await profP;
       // No profile but the sign-in is still saved on this device: the connection dropped, so wait instead of asking for the password.
       if (!prof) { if (await stillSignedIn()) return showReconnect(); if (auth.hidden || !$('#lgEmail')) showLogin(); return; } // keep a sign-in card that is already up, with its message
       if (!prof.role || prof.active === false) return showNoAccess(prof);
@@ -253,17 +268,26 @@
     staff_invites: () => isOwner() ? LC.list('staff_invites', { order: 'created_at', asc: false }) : [],
     audit_log: () => isOwner() ? LC.list('audit_log', { order: 'at', asc: false, limit: 150 }) : [],
   };
+  const PENDING = new Set(); // your own changes that are still being saved
   async function load(tables = Object.keys(LOADERS)) {
     D = D || {};
     if (!tables.includes('client_stats') && tables.some(t => ['clients', 'appointments', 'payments'].includes(t))) tables = [...tables, 'client_stats'];
     if (!tables.includes('sms_outbox') && tables.includes('appointments')) tables = [...tables, 'sms_outbox'];
+    const started = Date.now();
     const res = await Promise.all(tables.map(t => Promise.resolve().then(LOADERS[t]).catch(e => { console.warn(t, e); return D[t] || []; })));
     tables.forEach((t, i) => { D[t] = res[i]; });
+    // A reload that was already on its way when you made a change must not put the old value back on screen:
+    // changes still being saved (or saved after this reload began) are laid over what came back.
+    PENDING.forEach(op => {
+      if (op.doneAt && op.doneAt < started) { if (Date.now() - op.doneAt > 60000) PENDING.delete(op); return; }
+      if (tables.includes(op.table) && Array.isArray(D[op.table])) { try { D[op.table] = op.fn(D[op.table]); } catch (e) { console.warn(e); } }
+    });
     if (S().timezone) T.tz = S().timezone;
     T.setSpecial(D.special_hours || []);
     index();
   }
   function index() {
+    D.rev = (D.rev || 0) + 1;
     D.client = new Map(D.clients.map(c => [c.id, c]));
     D.svc = new Map(D.services.map(s => [s.id, s]));
     D.stf = new Map(D.staff.map(s => [s.id, s]));
@@ -291,6 +315,37 @@
     D.stats = st;
   }
   async function refresh(tables) { await load(tables); renderNav(); render(); }
+  // Several updates landing together (your own save plus the live feed echoing it) become one redraw.
+  let soonT = 0; const soonTables = new Set();
+  function refreshSoon(tables) { tables.forEach(t => soonTables.add(t)); clearTimeout(soonT); soonT = setTimeout(() => { const t = [...soonTables]; soonTables.clear(); if (entered) refresh(t).catch(() => { }); }, 200); }
+
+  // ---- no waiting on the database to see your own change ----
+  // An edit or delete shows on screen the moment it is sent. The database still has the final say:
+  // if it refuses, the real data is loaded again and the usual error message shows.
+  const typing = () => { const a = document.activeElement; return !!a && $('#view').contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit)$/.test(a.type))); };
+  let quiet = false;
+  function localApply(table, fn) {
+    if (quiet || !entered || !D || !Array.isArray(D[table])) return false;
+    try { D[table] = fn(D[table]); index(); if (!typing()) { renderNav(); render(); } } catch (e) { console.warn(e); }
+    return true;
+  }
+  const NEWEST_FIRST = new Set(['client_notes', 'reviews', 'payments', 'expenses', 'sms_outbox', 'rush_requests', 'staff_invites', 'audit_log']);
+  const dbw = { update: LC.update.bind(LC), remove: LC.remove.bind(LC), insert: LC.insert.bind(LC), insertMany: LC.insertMany.bind(LC) };
+  const CAL_TABLES = new Set(['appointments', 'time_off', 'working_hours', 'special_hours', 'settings', 'staff']);
+  function instant(table, fn, send) {
+    const did = localApply(table, fn);
+    if (!did) return send();
+    const op = { table, fn, doneAt: 0 }; PENDING.add(op);
+    // Open-time counts looked up while the save was still on its way may be a step behind, so they are asked for again.
+    return send().then(r => { op.doneAt = Date.now(); if (CAL_TABLES.has(table)) OPEN.sig = ''; return r; }, e => { PENDING.delete(op); if (entered) refresh([table]).catch(() => { }); throw e; });
+  }
+  LC.update = (table, id, patch, key = 'id') => instant(table, rows => rows.map(r => r[key] === id ? { ...r, ...patch } : r), () => dbw.update(table, id, patch, key));
+  LC.remove = (table, id, key = 'id') => instant(table, rows => rows.filter(r => r[key] !== id), () => dbw.remove(table, id, key));
+  LC.insert = (table, row) => dbw.insert(table, row).then(r => {
+    if (r && r.id != null) localApply(table, rows => rows.some(x => x.id === r.id) ? rows : NEWEST_FIRST.has(table) ? [r, ...rows] : [...rows, r]);
+    return r;
+  });
+  LC.insertMany = async (table, rows) => { quiet = true; try { return await dbw.insertMany(table, rows); } finally { quiet = false; } };
 
   const client = id => D.client.get(id) || { full_name: 'Unknown client', phone: '' };
   const svcName = a => [D.svc.get(a.service_id)?.name || 'Service', ...(a.addon_ids || []).map(id => D.svc.get(id)?.name).filter(Boolean)].join(' + ');
@@ -341,9 +396,9 @@
     UI.view = allowed().some(v => v.id === want) ? want : 'today';
     renderNav(); render(); renderBanner(); lastSaved = 0; touch(); offerRemember();
     LC.realtime(p => {
-      if (p.table === 'rush_requests') { if (p.eventType === 'INSERT') toast('New Skip the Line request. It\'s in Heads up.'); refresh(['rush_requests', 'clients']); return; }
+      if (p.table === 'rush_requests') { if (p.eventType === 'INSERT') toast('New Skip the Line request. It\'s in Heads up.'); refreshSoon(['rush_requests', 'clients']); return; }
       if (p.eventType === 'INSERT' && p.new?.source === 'online') toast(`New online booking: ${T.date(p.new.starts_at)} at ${T.time(p.new.starts_at)}`);
-      refresh(['appointments', 'clients', 'sms_outbox']);
+      refreshSoon(['appointments', 'clients', 'sms_outbox']);
     });
   }
   function renderBanner() {
@@ -476,7 +531,7 @@
   function apptCard(a, cls) {
     const c = client(a.client_id); const st = D.stats.get(a.client_id);
     const acts = h('div', { class: 'acts' });
-    const stop = fn => e => { e.stopPropagation(); fn(); };
+    const stop = fn => e => { e.stopPropagation(); return fn(); };
     if (a.status === 'booked') acts.append(h('button', { class: 'btn sm good', type: 'button', onclick: stop(() => setStatus(a, 'confirmed')) }, icon('check'), 'Confirm'));
     if (['booked', 'confirmed'].includes(a.status)) {
       acts.append(h('button', { class: 'btn sm gold', type: 'button', onclick: stop(() => openCheckout(a)) }, 'Check out'));
@@ -708,12 +763,21 @@
   // ===================================================================
   //  APPOINTMENT ACTIONS
   // ===================================================================
+  const apptSig = a => [a.id, a.status, a.starts_at, a.ends_at, a.price, a.cancel_reason].join('|');
   async function setStatus(a, status, extra = {}) {
     const patch = { status, ...extra };
     if (status === 'confirmed') patch.confirmed_at = new Date().toISOString();
     if (status === 'cancelled') { patch.cancelled_at = new Date().toISOString(); patch.cancelled_by = patch.cancelled_by || 'shop'; }
-    await run(() => LC.update('appointments', a.id, patch), { confirmed: 'Confirmed', no_show: 'Marked no-show', cancelled: 'Cancelled', booked: 'Restored' }[status]);
-    await refresh(['appointments']); if (drawerEl.open && $('#drawerTitle').textContent === 'Appointment') openAppt(D.appointments.find(x => x.id === a.id) || a);
+    // The open appointment card is redrawn only when what it shows has changed.
+    const reopen = () => {
+      if (!(drawerEl.open && $('#drawerTitle').textContent === 'Appointment' && UI.apptOpen === a.id)) return; // never swap in a different appointment than the one being looked at
+      const now = D.appointments.find(x => x.id === a.id) || a;
+      if (apptSig(now) !== UI.apptSig) openAppt(now);
+    };
+    const saving = run(() => LC.update('appointments', a.id, patch), { confirmed: 'Confirmed', no_show: 'Marked no-show', cancelled: 'Cancelled', booked: 'Restored' }[status]);
+    reopen(); // the change is already on screen; the database answer follows
+    try { await saving; } catch (e) { await refresh(['appointments']).catch(() => { }); reopen(); throw e; }
+    await refresh(['appointments']); reopen();
   }
   // ---- bring a friend ----
   // friends = clients they referred whose first cut is checked out; each one earns one credit.
@@ -796,6 +860,7 @@
 
   function openAppt(a) {
     a = D.appointments.find(x => x.id === a.id) || a;
+    UI.apptOpen = a.id; UI.apptSig = apptSig(a);
     const c = client(a.client_id); const pay = D.payByAppt.get(a.id); const st = D.stats.get(a.client_id);
     const note = h('textarea', { id: 'apNote', placeholder: 'Only staff see this' }, a.internal_note || '');
     const sms = smsHref(c.phone, reminderText(a));
@@ -1051,7 +1116,10 @@
   const OPEN = { sig: '', at: 0, days: new Map() };
   function openTimes(staff, day, dur, lastMinute) {
     if (!staff) return Promise.resolve(null);
-    const sig = [staff.id, dur, D.appointments.filter(a => a.staff_id === staff.id).map(a => a.id + a.status + a.starts_at + a.ends_at).join(), D.time_off.map(o => o.id + o.starts_at + o.ends_at).join(), D.working_hours.map(w => w.weekday + w.start_time + w.end_time).join(), (D.special_hours || []).map(x => x.day + x.start_time + x.end_time + x.timezone).join(), JSON.stringify(S())].join('|');
+    // The fingerprint of the calendar is worked out once per data change, not once per day drawn.
+    const memoKey = D.rev + '|' + staff.id + '|' + dur;
+    if (OPEN.memoKey !== memoKey) { OPEN.memoKey = memoKey; OPEN.memoSig = [staff.id, dur, D.appointments.filter(a => a.staff_id === staff.id).map(a => a.id + a.status + a.starts_at + a.ends_at).join(), D.time_off.map(o => o.id + o.starts_at + o.ends_at).join(), D.working_hours.map(w => w.weekday + w.start_time + w.end_time).join(), (D.special_hours || []).map(x => x.day + x.start_time + x.end_time + x.timezone).join(), JSON.stringify(S())].join('|'); }
+    const sig = OPEN.memoSig;
     if (sig !== OPEN.sig || Date.now() - OPEN.at > 12e4) { OPEN.sig = sig; OPEN.at = Date.now(); OPEN.days.clear(); }
     const key = day + (lastMinute ? '*' : '');
     if (!OPEN.days.has(key)) {
@@ -1956,5 +2024,7 @@
       await gate();
     } catch (e) { showLogin(e.message); }
   })();
+  // iPhones only show a button's pressed look when the page listens for touches.
+  document.addEventListener('touchstart', () => { }, { passive: true });
   matchMedia('(max-width: 860px)').addEventListener('change', () => { if (entered && ['today', 'clients'].includes(UI.view)) render(); });
 })();

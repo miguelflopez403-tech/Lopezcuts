@@ -32,6 +32,24 @@
   const svcDays = sid => Object.keys(T.special).filter(d => d >= T.today() && svcOk(d, sid)).sort();
   const listDays = days => { const l = days.map(d => T.dayLabel(d, { month: 'short', day: 'numeric' })); const m = days.length && days.every(d => d.slice(0, 7) === days[0].slice(0, 7)); const x = m ? [l[0], ...days.slice(1).map(d => String(+d.slice(8)))] : l; return x.length > 1 ? x.slice(0, -1).join(', ') + ' and ' + x.at(-1) : (x[0] || ''); };
   const ZONE_WORDS = { 'America/New_York': 'Eastern time (ET)', 'America/Chicago': 'Central time (CT)', 'America/Denver': 'Mountain time (MT)', 'America/Los_Angeles': 'Pacific time (PT)', 'America/Phoenix': 'Arizona time' };
+  // ---------- calendar answers, kept for a moment ----------
+  // Open days and open times are asked for once and kept for 90 seconds, and the likely next ones are
+  // fetched ahead, so picking a service, a day or stepping back shows at once instead of after a wait.
+  // The database still checks every booking, and anything that changes the calendar empties this.
+  const CAL_TTL = 90000, calMem = new Map(), rpcRaw = LC.rpc.bind(LC);
+  function cal(name, args) {
+    const k = name + JSON.stringify(args), hit = calMem.get(k);
+    if (hit && Date.now() - hit.t < CAL_TTL) return hit.p;
+    const e = { t: Date.now(), p: rpcRaw(name, args) };
+    calMem.set(k, e); e.p.catch(() => { if (calMem.get(k) === e) calMem.delete(k); });
+    return e.p;
+  }
+  const warm = (name, args) => { try { cal(name, args).catch(() => { }); } catch { } };
+  LC.rpc = (name, args) => {
+    const p = rpcRaw(name, args);
+    if (/^(book_appointment|change_booking|reschedule_booking|cancel_booking|request_rush)$/.test(name)) { const c = () => calMem.clear(); p.then(c, c); }
+    return p;
+  };
   function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 2600); }
   async function copy(text) { try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('Copy: ' + text); } }
 
@@ -172,11 +190,14 @@
       chipEls.forEach((c, k) => { c.classList.toggle('on', k === cur); c.setAttribute('aria-selected', String(k === cur)); if (k !== cur) c.style.removeProperty('--p'); });
       const chip = chipEls[cur]; chips.scrollTo({ left: chip.offsetLeft - (chips.clientWidth - chip.offsetWidth) / 2, behavior: reduced ? 'auto' : 'smooth' });
       clearTimeout(swapT); const token = ++swapN; const first = !row.children.length;
-      preload(real[cur]).then(() => {
+      // The fade-out starts with the tap and runs while the photos load, instead of after them.
+      const fading = !first && !reduced; if (fading) track.classList.add('swap');
+      Promise.all([preload(real[cur]), fading ? new Promise(res => { swapT = setTimeout(res, 200); }) : null]).then(() => {
         if (token !== swapN) return;
-        if (first || reduced) { build(); return; }
-        track.classList.add('swap');
-        swapT = setTimeout(() => { build(); requestAnimationFrame(() => track.classList.remove('swap')); resumeAt = performance.now() + 500; }, 380);
+        if (!fading) { build(); return; }
+        build(); requestAnimationFrame(() => track.classList.remove('swap')); resumeAt = performance.now() + 500;
+        // Have the next type's photos ready before it is asked for.
+        if (real.length > 1) setTimeout(() => { if (token === swapN) preload(real[(cur + 1) % real.length]); }, 1500);
       });
     }
     const stepBy = dir => { const c = row.querySelector('.car-card'); const w = c ? c.getBoundingClientRect().width + 14 : 280;
@@ -336,6 +357,7 @@
   document.addEventListener('click', e => { if (state.full && e.target.closest('[data-book]:not([data-rush])')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 
   // ---------------- Next opening ----------------
+  const winDays = () => Math.min((+state.settings?.booking_window_days || 90) + 1, 93);
   async function nextOpening() {
     const staff = state.staff[0]; const cut = state.services.find(s => !s.is_addon && s.bookable && !s.special_days_only && !s.on_request) || state.services.find(s => !s.is_addon && s.bookable && !s.on_request);
     showNotice();
@@ -346,11 +368,11 @@
     };
     if (state.settings && !state.settings.booking_open) { noTimes(); return; }
     try {
-      const days = await LC.rpc('get_open_days', { p_staff_id: staff.id, p_from: T.today(), p_days: Math.min(90, +state.settings?.booking_window_days || 90), p_duration: cut.duration_min });
+      const days = await cal('get_open_days', { p_staff_id: staff.id, p_from: T.today(), p_days: winDays(), p_duration: cut.duration_min });
       const d = days.find(x => x.openings > 0 && svcOk(x.day, cut.id));
       if (!d) { noTimes(); return; }
       setFull(false);
-      const slots = await LC.rpc('get_available_slots', { p_staff_id: staff.id, p_day: d.day, p_duration: cut.duration_min });
+      const slots = await cal('get_available_slots', { p_staff_id: staff.id, p_day: d.day, p_duration: cut.duration_min });
       const s = slots[0]; if (!s) return;
       const rel = d.day === T.today() ? 'Today' : d.day === T.addDays(T.today(), 1) ? 'Tomorrow' : T.dayLabel(d.day, { weekday: 'long' });
       const date = rel === 'Today' || rel === 'Tomorrow' ? `${rel}, ${T.dayLabel(d.day, { month: 'short', day: 'numeric' })}` : T.dayLabel(d.day, { weekday: 'short', month: 'short', day: 'numeric' });
@@ -440,7 +462,7 @@
     B.hold = opts.day && opts.slot ? { day: opts.day, slot: opts.slot } : null;
     B.held = B.hold; // kept so the time comes back if they pick Skip the Line or Hometown and then change their mind
     if (B.hold) { B.day = B.hold.day; B.slot = B.hold.slot; }
-    sheet.showModal(); render();
+    lastStepKey = null; sheet.showModal(); render();
   }
   $$('[data-book]').forEach(b => b.addEventListener('click', e => { if (b.id === 'homeBook' && !b.dataset.svc) return; if ('home' in b.dataset && !b.dataset.svc) { e.preventDefault(); document.getElementById('book')?.scrollIntoView({ behavior: 'smooth' }); return; } e.preventDefault(); openBooking(b.dataset.slot ? { day: b.dataset.day, slot: b.dataset.slot } : b.dataset.svc ? { serviceId: b.dataset.svc } : {}); }));
   $('#sheetClose').addEventListener('click', () => sheet.close());
@@ -454,6 +476,7 @@
   function header(title, stepTxt, pct) {
     $('#sheetTitle').textContent = title; $('#sheetStep').textContent = stepTxt; $('#progressBar').style.transform = `scaleX(${pct / 100})`;
   }
+  let lastStepKey = null;
   function render() {
     const s = B.step;
     backBtn.hidden = !(s === 1 || s === 2);
@@ -462,8 +485,11 @@
     const title = s === 2 && B.picking ? 'Pick your reference' : rush && s === 3 ? 'Request sent' : (STEPS[s] || 'Your booking');
     header(title, s < 3 ? (rush ? `Step ${s === 0 ? 1 : 2} of 2` : `Step ${s + 1} of 3`) : (s === 3 ? (rush ? 'Sent' : 'Confirmed') : 'Manage'), s < 3 ? (rush ? (s === 0 ? 50 : 100) : (s + 1) * 33.4) : 100);
     const view = s === 0 ? stepService() : s === 1 ? stepTime() : s === 2 ? stepDetails() : s === 3 ? stepDone() : null;
-    if (view) { const wrap = h('div', { class: 'step-anim' }, view); body.replaceChildren(wrap); }
+    // The slide-in plays when the step changes, not on every tap inside a step (that made each pick fade the whole list out and back).
+    const stepKey = s + (B.picking ? 'p' : '');
+    if (view) { const wrap = h('div', { class: 'step-anim' + (stepKey === lastStepKey ? ' still' : '') }, view); body.replaceChildren(wrap); lastStepKey = stepKey; }
     paintFoot();
+    if (s === 0) warmTimes();
   }
   function paintFoot() {
     const s = svc();
@@ -503,11 +529,21 @@
     ];
   }
 
+  // Fetch ahead: as soon as a service is chosen, its open days and the times for the first few open days
+  // are on their way, so the next screen is ready when Next is tapped.
+  function warmTimes() {
+    try {
+      if (!B.staffId || !svc() || isRush()) return;
+      const sid = B.serviceId, staff = B.staffId, dur = duration();
+      cal('get_open_days', { p_staff_id: staff, p_from: T.today(), p_days: winDays(), p_duration: dur })
+        .then(days => (days || []).filter(d => d.openings && svcOk(d.day, sid)).slice(0, 3).forEach(d => warm('get_available_slots', { p_staff_id: staff, p_day: d.day, p_duration: dur })))
+        .catch(() => { });
+    } catch { }
+  }
   async function loadDays() {
     B.days = []; B.slots = null; render();
     try {
-      const sp = state.settings?.booking_window_days || 90;
-      B.days = (await LC.rpc('get_open_days', { p_staff_id: B.staffId, p_from: T.today(), p_days: Math.min(sp + 1, 93), p_duration: duration() }))
+      B.days = (await cal('get_open_days', { p_staff_id: B.staffId, p_from: T.today(), p_days: winDays(), p_duration: duration() }))
         .filter(d => svcOk(d.day, B.serviceId));
       if (!B.day || !B.days.some(d => d.day === B.day && d.openings)) B.day = (B.days.find(d => d.openings) || {}).day || null;
       if (B.step !== 1) return; render(); if (B.day) loadSlots();
@@ -516,7 +552,11 @@
   async function loadSlots() {
     B.slots = null; render();
     try {
-      B.slots = await LC.rpc('get_available_slots', { p_staff_id: B.staffId, p_day: B.day, p_duration: duration() });
+      const day = B.day; const list = await cal('get_available_slots', { p_staff_id: B.staffId, p_day: day, p_duration: duration() });
+      if (B.day !== day) return; // a newer tap already moved on
+      B.slots = list;
+      // The next couple of open days are fetched ahead, so going day by day never waits.
+      { const i = B.days.findIndex(d => d.day === day), dur = duration(); B.days.slice(i + 1).filter(d => d.openings).slice(0, 2).forEach(d => warm('get_available_slots', { p_staff_id: B.staffId, p_day: d.day, p_duration: dur })); }
       if (B.slot && !B.slots.includes(B.slot)) B.slot = null;
       if (B.step === 1) render();
       const sel = $('.day[aria-pressed="true"]', body); sel?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reduced ? 'auto' : 'smooth' });
@@ -526,7 +566,7 @@
     const out = [];
     if (B.error) out.push(h('div', { class: 'err', role: 'alert' }, B.error));
     out.push(h('p', { class: 'opt-label' }, 'Day'));
-    out.push(B.days.length ? h('div', { class: 'days', role: 'group', 'aria-label': 'Choose a day' }, B.days.map(d => h('button', { class: 'day' + (T.special[d.day] ? ' away' : ''), type: 'button', disabled: !d.openings, 'aria-pressed': String(B.day === d.day), 'aria-label': `${T.dayLabel(d.day, { weekday: 'long', month: 'long', day: 'numeric' })}, ${d.openings ? d.openings + ' open' : 'no openings'}`, onclick: () => { B.day = d.day; B.slot = null; loadSlots(); } },
+    out.push(B.days.length ? h('div', { class: 'days', role: 'group', 'aria-label': 'Choose a day' }, B.days.map(d => h('button', { class: 'day' + (T.special[d.day] ? ' away' : ''), type: 'button', disabled: !d.openings, 'aria-pressed': String(B.day === d.day), 'aria-label': `${T.dayLabel(d.day, { weekday: 'long', month: 'long', day: 'numeric' })}, ${d.openings ? d.openings + ' open' : 'no openings'}`, onpointerdown: () => { if (d.openings) warm('get_available_slots', { p_staff_id: B.staffId, p_day: d.day, p_duration: duration() }); }, onclick: () => { B.day = d.day; B.slot = null; loadSlots(); } },
       h('span', { class: 'dw' }, d.day === T.today() ? 'Today' : T.dayLabel(d.day, { weekday: 'short' })), h('span', { class: 'dn' }, T.dayLabel(d.day, { day: 'numeric' })), h('span', { class: 'do' }, d.openings ? `${d.openings} open` : 'No times'))))
       : h('div', { class: 'days' }, Array.from({ length: 6 }, () => h('div', { class: 'skeleton', style: 'width:70px;height:84px;flex:none' }))));
     if (!B.days.length) return out;
@@ -830,7 +870,7 @@
       if (changed()) out.push(h('p', { class: 'muted small change-note' }, `Switching to ${typeOf().name}${newPrice() !== +bk.price ? `. New price ${money(newPrice())}` : ''}.`));
       out.push(h('button', { class: 'btn gold block', type: 'button', disabled: R.busy || !(R.slot || keepTime()), onclick: save }, icon('check'), label),
         h('button', { class: 'btn ghost-dark block', type: 'button', onclick: () => openManage(token) }, 'Keep it how it is'));
-      body.replaceChildren(h('div', { class: 'step-anim' }, out));
+      body.replaceChildren(h('div', { class: 'step-anim' + (R.painted ? ' still' : '') }, out)); R.painted = true; // slide in once, not on every tap
     };
     // the days offered follow the type: its allowed days only
     const setDays = async () => {
@@ -841,7 +881,8 @@
     const pickType = sid => { if (R.busy || R.sid === sid) return; R.sid = sid; R.error = ''; R.slot = null; if (R.all) setDays(); else paint(); };
     const pickDay = async day => {
       R.day = day; R.slot = null; R.slots = null; paint();
-      try { const list = await LC.rpc('get_available_slots', { p_staff_id: bk.staff_id, p_day: day, p_duration: dur }); if (R.day === day) R.slots = (list || []).filter(s => +new Date(s) !== +new Date(bk.starts_at)); }
+      try { const list = await cal('get_available_slots', { p_staff_id: bk.staff_id, p_day: day, p_duration: dur }); if (R.day === day) R.slots = (list || []).filter(s => +new Date(s) !== +new Date(bk.starts_at));
+        { const i = (R.days || []).findIndex(d => d.day === day); (R.days || []).slice(i + 1).filter(d => d.openings).slice(0, 2).forEach(d => warm('get_available_slots', { p_staff_id: bk.staff_id, p_day: d.day, p_duration: dur })); } } // next two open days fetched ahead
       catch (e) { R.slots = []; R.error = e.message; }
       paint();
       $('.day[aria-pressed="true"]', body)?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'auto' });
@@ -857,7 +898,7 @@
     };
     paint();
     try {
-      const days = await LC.rpc('get_open_days', { p_staff_id: bk.staff_id, p_from: T.today(), p_days: Math.min((+state.settings?.booking_window_days || 90) + 1, 93), p_duration: dur });
+      const days = await cal('get_open_days', { p_staff_id: bk.staff_id, p_from: T.today(), p_days: winDays(), p_duration: dur });
       R.all = (days || []).filter(d => d.openings || d.day >= T.today()).slice(0, 93);
       await setDays();
     } catch (e) { R.error = e.message; R.all = [{ day: T.today(), openings: 0 }]; R.days = R.all; paint(); }
