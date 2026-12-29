@@ -1697,6 +1697,7 @@
         h('p', {}, h('span', { class: 'pill confirmed' }, 'On'), ' This device gets notifications.'),
         tog(mine, 'notify_bookings', 'Someone books online'), tog(mine, 'notify_cancels', 'A cancel or reschedule (yours or the client\'s)'),
         tog(mine, 'notify_manual', 'I book someone myself'), tog(mine, 'notify_confirms', 'An appointment gets confirmed'),
+        'notify_heads' in mine ? tog(mine, 'notify_heads', 'New Heads up items: a review to approve, a past booking still open, a client due for a cut, a birthday this week') : null,
         h('p', { class: 'hint' }, 'Only client bookings and client cancels are also emailed. Everything else is device-only.'),
         h('div', { class: 'row' }, h('button', { class: 'btn sm', type: 'button', onclick: async () => { const r = await run(() => LC.fn('notify-owner', { action: 'test' })); if (r) toast(r.sent ? 'Test sent. Check this device in a few seconds.' : !r.devices ? 'This device isn\'t saved yet. Turn it off and on again.' : 'Not sent: ' + ((r.errors || [])[0] || 'unknown error')); } }, 'Send a test'),
           h('button', { class: 'btn sm', type: 'button', onclick: turnOff }, 'Turn off on this device')));
