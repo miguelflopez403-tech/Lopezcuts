@@ -79,7 +79,7 @@ begin
      order by g.day;
 end $$;
 
--- Called by the notify-owner function: hands out each new item once.
+-- Called by the heads-alerts function: hands out each new item once.
 create or replace function public.claim_heads_alerts()
 returns table (key text, kind text, name text, detail text)
 language sql security definer set search_path = public as $$
@@ -88,7 +88,7 @@ language sql security definer set search_path = public as $$
   select d.key, d.kind, d.name, d.detail from d join ins on ins.key = d.key;
 $$;
 
--- Called every hour, and the moment a review comes in: wakes the notify-owner function
+-- Called every hour, and the moment a review comes in: wakes the heads-alerts function
 -- only when there is something new. It reuses the address and key of the notify-owner
 -- webhook that already exists on appointments.
 create or replace function public.send_heads_alerts()
@@ -103,7 +103,7 @@ begin
      and encode(t.tgargs, 'escape') like '%/functions/v1/notify-owner%'
    limit 1;
   if v_args is null then return 'notify-owner webhook not found'; end if;
-  perform net.http_post(url := v_args[1], headers := v_args[3]::jsonb, body := '{"cron":"heads"}'::jsonb);
+  perform net.http_post(url := replace(v_args[1], '/functions/v1/notify-owner', '/functions/v1/heads-alerts'), headers := v_args[3]::jsonb, body := '{"cron":"heads"}'::jsonb);
   return 'called';
 end $$;
 

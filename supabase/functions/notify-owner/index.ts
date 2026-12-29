@@ -19,9 +19,6 @@
 // Skip the Line: when a client sends a request, the database calls this with { cron: 'rush' }.
 // It claims each new request once, then sends your phone alert, your email and the client's
 // "request received" email (no time in it: you pick the time from Heads up).
-// Heads up: the database calls this with { cron: 'heads' } hourly, and when a review comes in.
-// It claims each new Heads up item once (reviews to approve, past bookings still open, clients
-// due for a cut, birthdays this week) and sends a phone alert. No email, nothing to clients.
 // Reminder details: the database picks appointments The function asks the database which ones are due and claims them,
 // so a fake call can only send reminders that were due anyway, and never twice.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
@@ -129,30 +126,6 @@ Deno.serve(async (req) => {
       results.push(out);
     }
     return json({ kind: 'rush', results });
-  }
-
-  // ---- Heads up items: reviews to approve, past bookings still open, clients due, birthdays ----
-  if (payload?.cron === 'heads') {
-    const { data: rows, error } = await sb.rpc('claim_heads_alerts');
-    if (error) return json({ error: 'Heads up alerts are not set up yet. Run the heads up alerts SQL.' }, 500);
-    const list = (rows ?? []) as { key: string; kind: string; name: string; detail: string }[];
-    const of = (k: string) => list.filter((r) => r.kind === k);
-    const names = (rs: { name: string }[]) => rs.slice(0, 4).map((r) => r.name).join(', ') + (rs.length > 4 ? ` and ${rs.length - 4} more` : '');
-    const msgs: Record<string, string>[] = [];
-    const rv = of('review'), stale = of('stale'), due = of('due'), bd = of('bday');
-    if (rv.length === 1) msgs.push({ title: `New review to approve: ${rv[0].name}`, body: `${rv[0].detail} star${rv[0].detail === '1' ? '' : 's'} · tap to read and approve it`, url: '/owner#reviews', tag: 'heads-review' });
-    else if (rv.length) msgs.push({ title: `${rv.length} new reviews to approve`, body: `${names(rv)} · tap to read and approve them`, url: '/owner#reviews', tag: 'heads-review' });
-    if (stale.length === 1) msgs.push({ title: `Still open: ${stale[0].name}`, body: `${stale[0].detail} is not checked out · check out or mark no-show`, url: '/owner#today', tag: 'heads-stale' });
-    else if (stale.length) msgs.push({ title: `${stale.length} past bookings still open`, body: `${names(stale)} · check out or mark no-show`, url: '/owner#today', tag: 'heads-stale' });
-    if (due.length === 1) msgs.push({ title: `Due for a cut: ${due[0].name}`, body: `Usually comes every ${due[0].detail} days and is overdue · tap to send a rebook text`, url: '/owner#today', tag: 'heads-due' });
-    else if (due.length) msgs.push({ title: `${due.length} clients due for a cut`, body: `${names(due)} · tap to send a rebook text`, url: '/owner#today', tag: 'heads-due' });
-    if (bd.length === 1) msgs.push({ title: `Birthday ${bd[0].detail === 'today' ? 'today' : 'this week'}: ${bd[0].name}`, body: bd[0].detail === 'today' ? 'It is today' : `It is ${bd[0].detail}`, url: '/owner#today', tag: 'heads-bday' });
-    else if (bd.length) msgs.push({ title: `${bd.length} birthdays this week`, body: bd.slice(0, 4).map((r) => `${r.name} (${r.detail})`).join(', ') + (bd.length > 4 ? ` and ${bd.length - 4} more` : ''), url: '/owner#today', tag: 'heads-bday' });
-    const { data: subs } = await sb.from('push_subscriptions').select('*, profiles!inner(role, active)').eq('profiles.active', true).in('profiles.role', ['owner', 'manager']);
-    const want = (subs ?? []).filter((x: any) => x.notify_heads !== false);
-    let sent = 0;
-    for (const m of msgs) sent += await sendAll(sb, want, m);
-    return json({ kind: 'heads', items: list.length, messages: msgs.length, devices: want.length, sent });
   }
 
   // ---- calls from the owner app ----
